@@ -70,6 +70,48 @@ interface TranscriptTurn {
   timestamp?: string;
 }
 
+interface GitDocketCommit {
+  sha: string;
+  short_sha: string;
+  author: string;
+  date: string;
+  subject: string;
+  docket: {
+    verdict: string;
+    constitution_version: string;
+    constitution_tag: string;
+    seal_digest: string;
+    formal_passed: boolean;
+    git_anchor_valid: boolean;
+    judge_model: string;
+    cited_articles: string[];
+    precedents_applied: string[];
+    evasion_detected: boolean;
+    summary: string;
+  } | null;
+}
+
+interface GitLedgerData {
+  is_git_repo: boolean;
+  current_branch: string;
+  latest_const_tag: string;
+  anchor: {
+    git_repo: boolean;
+    tag_found: boolean;
+    tag_name: string;
+    valid: boolean;
+    signature_verified?: boolean | null;
+    message: string;
+  };
+  active_bills: Array<{
+    name: string;
+    branch: string;
+    worktree_path: string | null;
+    head_sha: string;
+  }>;
+  docket: GitDocketCommit[];
+}
+
 interface LandscapePayload {
   is_preview: boolean;
   has_constitution: boolean;
@@ -110,6 +152,7 @@ interface LandscapePayload {
   fuller_warnings: string[];
   transcript: TranscriptTurn[];
   git_diff: string;
+  git_ledger?: GitLedgerData;
 }
 
 type Selection =
@@ -251,6 +294,21 @@ function renderTopbar(data: LandscapePayload): void {
   const btnOpen = $("btn-open-const-top");
   const btnConvene = $("btn-convene-chat");
   const btnShowcase = $("btn-load-showcase");
+  const gitChip = $("git-anchor-chip");
+
+  if (data.git_ledger?.is_git_repo) {
+    const gl = data.git_ledger;
+    const br = gl.current_branch || "detached";
+    const tagPart = gl.latest_const_tag ? ` · 🏷 ${gl.latest_const_tag}` : " · untagged";
+    gitChip.textContent = `⎇ ${br}${tagPart}`;
+    gitChip.className = gl.anchor.tag_found
+      ? gl.anchor.valid
+        ? "chip chip-ok"
+        : "chip chip-danger"
+      : "chip chip-neutral";
+  } else {
+    gitChip.className = "chip chip-neutral hidden";
+  }
 
   if (!data.has_constitution) {
     banner.className = "const-banner const-banner-empty";
@@ -715,6 +773,16 @@ function renderInspector(data: LandscapePayload): void {
 }
 
 function renderCourtsTab(data: LandscapePayload): void {
+  const anchorHtml = data.git_ledger?.is_git_repo
+    ? `<div class="item-box">
+        <div class="item-head">
+          <span class="item-id">Immutable Git Tag Anchor (${esc(data.git_ledger.latest_const_tag || "not anchored yet")})</span>
+          <span class="chip ${!data.git_ledger.anchor.tag_found ? "chip-neutral" : data.git_ledger.anchor.valid ? "chip-ok" : "chip-danger"}">${!data.git_ledger.anchor.tag_found ? "UNTAGGED" : data.git_ledger.anchor.valid ? "ANCHOR INTACT" : "FORGED SEAL"}</span>
+        </div>
+        <div class="insp-text">${esc(data.git_ledger.anchor.message || "Run codeislaw anchor --commit to bind Tier-0 files to an immutable Git tag.")}</div>
+      </div>`
+    : "";
+
   const formalHtml = `
     <div class="item-box">
       <div class="item-head">
@@ -723,6 +791,7 @@ function renderCourtsTab(data: LandscapePayload): void {
       </div>
       <div class="insp-text">${esc(data.seal.message)}</div>
     </div>
+    ${anchorHtml}
     <div class="item-box">
       <div class="item-head">
         <span class="item-id">Deterministic AST &amp; Pattern Checks</span>
@@ -866,6 +935,73 @@ function renderBenchTab(data: LandscapePayload): void {
 }
 
 function renderHistoryTab(data: LandscapePayload): void {
+  const glHost = $("git-ledger-body");
+  const glChip = $("ledger-summary-chip");
+  const gl = data.git_ledger;
+  if (!gl || !gl.is_git_repo) {
+    glChip.className = "chip chip-neutral";
+    glChip.textContent = "NO GIT REPO";
+    glHost.innerHTML = `<div class="card-hint">Initialize Git and run <span class="code-inline">codeislaw anchor --commit</span> to enable immutable Tier-0 Git tags, <span class="code-inline">bill/*</span> worktree isolation, and <span class="code-inline">refs/notes/codeislaw</span> judicial dockets.</div>`;
+  } else {
+    glChip.className = gl.anchor.valid ? "chip chip-ok" : "chip chip-danger";
+    glChip.textContent = `⎇ ${gl.current_branch || "HEAD"} · ${gl.latest_const_tag || "untagged"}`;
+
+    const billsHtml =
+      gl.active_bills.length === 0
+        ? `<div class="card-hint">No active legislative bills. Open one with <span class="code-inline">codeislaw bill start &lt;name&gt;</span>.</div>`
+        : gl.active_bills
+            .map(
+              (b) => `
+          <div class="item-box">
+            <div class="item-head">
+              <span class="item-id">⎇ ${esc(b.branch)}</span>
+              <span class="chip chip-prec">${esc(b.head_sha || "HEAD")}</span>
+            </div>
+            <div class="card-hint">${esc(b.worktree_path || "in-place branch")}</div>
+          </div>`,
+            )
+            .join("");
+
+    const docketHtml =
+      gl.docket.length === 0
+        ? `<div class="card-hint">No commits recorded yet.</div>`
+        : gl.docket
+            .map((c) => {
+              const d = c.docket;
+              const chipCls = !d
+                ? "chip-neutral"
+                : d.verdict === "RATIFIED" || d.verdict === "FORMAL_PASS"
+                  ? "chip-ok"
+                  : d.verdict === "ESCALATE_OPEN_TEXTURE"
+                    ? "chip-warn"
+                    : "chip-danger";
+              return `
+          <div class="item-box">
+            <div class="item-head">
+              <span class="item-id"><span class="code-inline">${esc(c.short_sha)}</span> ${esc(c.subject)}</span>
+              <span class="chip ${chipCls}">${esc(d ? d.verdict : "UNREVIEWED")}</span>
+            </div>
+            ${
+              d
+                ? `<div class="insp-text">${esc(d.summary || "Verified constitutional commit.")}</div>
+                   <div class="card-hint" style="margin-top:3px">Judge: ${esc(d.judge_model)} · Tag: ${esc(d.constitution_tag || "untagged")}${d.cited_articles.length ? ` · Articles: ${esc(d.cited_articles.join(", "))}` : ""}</div>`
+                : `<div class="card-hint">Author: ${esc(c.author)} · no refs/notes/codeislaw note attached</div>`
+            }
+          </div>`;
+            })
+            .join("");
+
+    glHost.innerHTML = `
+      <div class="stack">
+        <div class="insp-label">Active Legislative Bills (${gl.active_bills.length})</div>
+        ${billsHtml}
+      </div>
+      <div class="stack">
+        <div class="insp-label">Commit Judicial Docket · refs/notes/codeislaw (${gl.docket.length})</div>
+        ${docketHtml}
+      </div>`;
+  }
+
   const tHost = $("transcript-list");
   if (data.transcript.length === 0) {
     tHost.innerHTML = `<div class="card-hint">No convention transcript archived yet. Run a Socratic Constitutional Convention via the \`codeislaw\` skill.</div>`;

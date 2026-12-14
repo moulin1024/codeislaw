@@ -7,7 +7,7 @@ Works identically for:
 Generated 5 Layers:
   Layer 1 — `.codeislaw/`: constitution.yaml, constitution.sha256, precedents/, amendments/, convention_transcript.json
   Layer 2 — `tests/contract/`: immutable verification harness stubs (never overwrites existing brownfield tests)
-  Layer 3 — `.githooks/pre-commit`: local seal & anti-suppression enforcement
+  Layer 3 — `.githooks/` (3-stage: `pre-commit`, `commit-msg`, `pre-push`): branch separation, Tier-0 guard, Constitutional Git Trailers, and locked contract verification
   Layer 4 — `.github/CODEOWNERS` & `.github/workflows/codeislaw-review.yml`: human sovereignty & CI gate
   Layer 5 — `.agents/hooks.json` + `.agents/hooks-scripts/codeislaw_gate.py` + auto-compiled `AGENTS.md`
 """
@@ -65,16 +65,102 @@ def render_agents_md(
 
 def _render_pre_commit_hook() -> str:
     return """#!/usr/bin/env sh
-# CodeIsLaw Local Pre-Commit Constitutional Guard (Hart's Rule of Change)
+# CodeIsLaw Stage 1 Pre-Commit Constitutional Guard (Hart's Rule of Change)
 set -e
 
-if command -v codeislaw >/dev/null 2>&1; then
-    codeislaw verify-seal --repo .
-    codeislaw review --repo . --formal-only --skip-tests
-else
-    python3 -m codeislaw.cli verify-seal --repo .
-    python3 -m codeislaw.cli review --repo . --formal-only --skip-tests
+if [ ! -f ".codeislaw/constitution.yaml" ]; then
+    exit 0
 fi
+
+if command -v codeislaw >/dev/null 2>&1; then
+    CIL_CMD="codeislaw"
+else
+    CIL_CMD="python3 -m codeislaw.cli"
+fi
+
+# Allow initial repository bootstrap commit when HEAD does not exist yet
+if git rev-parse --verify HEAD >/dev/null 2>&1; then
+    BRANCH=$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "")
+
+    if [ "${CODEISLAW_SOVEREIGN:-0}" != "1" ]; then
+        # 1. Legislative branch separation: direct agent commits to main/master are blocked
+        if [ "$BRANCH" = "main" ] || [ "$BRANCH" = "master" ]; then
+            echo "CODEISLAW PRE-COMMIT BLOCKED: Direct commits on '${BRANCH}' require ratification." >&2
+            echo "  -> Start a legislative branch: codeislaw bill start <name>" >&2
+            echo "  -> Or for a sovereign Tier-0 act: CODEISLAW_SOVEREIGN=1 git commit ..." >&2
+            exit 1
+        fi
+
+        # 2. Block staged Tier-0 edits (amendment petitions under .codeislaw/amendments/ remain allowed)
+        git diff --cached --name-only | while IFS= read -r f; do
+            case "$f" in
+                .codeislaw/amendments/*)
+                    ;;
+                .codeislaw/*|tests/contract/*)
+                    echo "CODEISLAW PRE-COMMIT BLOCKED: Protected Tier-0 file staged: $f" >&2
+                    echo "  -> File an amendment petition: codeislaw amend propose --target $f ..." >&2
+                    echo "  -> Or commit as human sovereign: CODEISLAW_SOVEREIGN=1 git commit ..." >&2
+                    exit 1
+                    ;;
+            esac
+        done
+    fi
+fi
+
+# 3. Verify cryptographic seal (+ immutable Git tag anchor unless sovereign is committing a new revision)
+if [ "${CODEISLAW_SOVEREIGN:-0}" = "1" ]; then
+    $CIL_CMD verify-seal --repo . --skip-git-anchor
+    $CIL_CMD review --repo . --formal-only --skip-tests --skip-seal
+else
+    $CIL_CMD verify-seal --repo .
+    $CIL_CMD review --repo . --formal-only --skip-tests
+fi
+"""
+
+
+def _render_commit_msg_hook() -> str:
+    return """#!/usr/bin/env sh
+# CodeIsLaw Stage 2 Commit-Msg Hook — Idempotent Constitutional Git Trailers
+set -e
+
+MSG_FILE="$1"
+if [ -z "$MSG_FILE" ] || [ ! -f "$MSG_FILE" ] || [ ! -f ".codeislaw/constitution.yaml" ]; then
+    exit 0
+fi
+
+CONST_TAG=$(git tag --list 'codeislaw/const/*' --sort=-version:refname | head -n 1)
+if [ -z "$CONST_TAG" ]; then
+    CONST_TAG="untagged"
+fi
+
+SEAL_DIGEST="unsealed"
+if [ -f ".codeislaw/constitution.sha256" ]; then
+    SEAL_DIGEST=$(python3 -c 'import json; d=json.load(open(".codeislaw/constitution.sha256")); print(d.get("root_digest","")[:12] or "unsealed")' 2>/dev/null || echo "unsealed")
+fi
+
+git interpret-trailers --in-place --if-exists doNothing --trailer "Constitution-Tag: ${CONST_TAG}" "$MSG_FILE"
+git interpret-trailers --in-place --if-exists doNothing --trailer "Seal-Digest: ${SEAL_DIGEST}" "$MSG_FILE"
+git interpret-trailers --in-place --if-exists doNothing --trailer "Formal-Court: PASS" "$MSG_FILE"
+"""
+
+
+def _render_pre_push_hook() -> str:
+    return """#!/usr/bin/env sh
+# CodeIsLaw Stage 3 Pre-Push Hook — Full Tier-0 Seal + Git Tag Anchor + Contract Suite
+set -e
+
+if [ ! -f ".codeislaw/constitution.yaml" ]; then
+    exit 0
+fi
+
+if command -v codeislaw >/dev/null 2>&1; then
+    CIL_CMD="codeislaw"
+else
+    CIL_CMD="python3 -m codeislaw.cli"
+fi
+
+$CIL_CMD verify-seal --repo .
+$CIL_CMD review --repo . --formal-only
 """
 
 
@@ -197,7 +283,17 @@ def detect_repo_mode(repo_root: Path) -> str:
         if not path.is_file():
             continue
         rel = path.relative_to(repo_root).as_posix()
-        if rel.startswith((".git/", ".codeislaw/", ".agents/", ".github/", ".githooks/", "tests/contract/")):
+        if rel.startswith(
+            (
+                ".git/",
+                ".codeislaw/",
+                ".codeislaw-worktrees/",
+                ".agents/",
+                ".github/",
+                ".githooks/",
+                "tests/contract/",
+            )
+        ):
             continue
         if path.suffix.lower() in source_exts:
             return "brownfield"
@@ -256,8 +352,10 @@ def bootstrap_infra(
         _render_contract_tests_stub(constitution),
     )
 
-    # Layer 3: `.githooks/pre-commit` Local Rule of Change Enforcement
+    # Layer 3: 3-Stage `.githooks/` (`pre-commit`, `commit-msg`, `pre-push`)
     _write(".githooks/pre-commit", _render_pre_commit_hook(), executable=True)
+    _write(".githooks/commit-msg", _render_commit_msg_hook(), executable=True)
+    _write(".githooks/pre-push", _render_pre_push_hook(), executable=True)
     if configure_git_hooks and (repo_root / ".git").exists():
         proc = subprocess.run(
             ["git", "config", "core.hooksPath", ".githooks"],

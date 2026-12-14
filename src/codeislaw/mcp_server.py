@@ -31,6 +31,7 @@ from codeislaw.constitution import (
     load_precedents,
 )
 from codeislaw.formal_court import FormalCourt
+from codeislaw.git_ledger import git_ledger_to_dict, inspect_git_ledger
 from codeislaw.precedent_compiler import PrecedentCompiler
 from codeislaw.seal import verify_seal
 
@@ -313,6 +314,72 @@ def _build_openmhd_preview_state() -> dict[str, Any]:
             "+    psi_m = 0.5 * (psi_l + psi_r) - 0.5 * ch * (bn_r - bn_l)\n"
             "+    return bn_m, psi_m\n"
         ),
+        "git_ledger": {
+            "is_git_repo": True,
+            "current_branch": "bill/glm-cleaning",
+            "latest_const_tag": "codeislaw/const/v1.0.0",
+            "anchor": {
+                "git_repo": True,
+                "tag_found": True,
+                "tag_name": "codeislaw/const/v1.0.0",
+                "valid": True,
+                "signature_verified": True,
+                "modified_vs_tag": [],
+                "missing_vs_tag": [],
+                "unexpected_vs_tag": [],
+                "message": "Git tag anchor 'codeislaw/const/v1.0.0' intact (5 Tier-0 files match immutable Git tree).",
+            },
+            "active_bills": [
+                {
+                    "name": "glm-cleaning",
+                    "branch": "bill/glm-cleaning",
+                    "worktree_path": ".codeislaw-worktrees/glm-cleaning",
+                    "head_sha": "c9e410b",
+                }
+            ],
+            "docket": [
+                {
+                    "sha": "c9e410b7721a4b8f19c30a1e8f92e1a76d2b114c",
+                    "short_sha": "c9e410b",
+                    "author": "codeislaw-legislator",
+                    "date": datetime.now(timezone.utc).isoformat(),
+                    "subject": "feat(mhd): add Dedner GLM psi divergence cleaning kernel",
+                    "docket": {
+                        "verdict": "ESCALATE_OPEN_TEXTURE",
+                        "constitution_version": "1.0.0",
+                        "constitution_tag": "codeislaw/const/v1.0.0",
+                        "seal_digest": "8f4c21a9e7b0",
+                        "formal_passed": True,
+                        "git_anchor_valid": True,
+                        "judge_model": "gemini-4-carbon",
+                        "cited_articles": ["ART-2"],
+                        "precedents_applied": [],
+                        "evasion_detected": False,
+                        "summary": "Dedner GLM hyperbolic cleaning vs. strict Constrained Transport falls in ART-2 Penumbra.",
+                    },
+                },
+                {
+                    "sha": "7a31d20e5f9c8812d0ab31289f01e4a520b88f10",
+                    "short_sha": "7a31d20",
+                    "author": "codeislaw-legislator",
+                    "date": datetime.now(timezone.utc).isoformat(),
+                    "subject": "ratify(hlld-flux): enact bill/hlld-flux",
+                    "docket": {
+                        "verdict": "RATIFIED",
+                        "constitution_version": "1.0.0",
+                        "constitution_tag": "codeislaw/const/v1.0.0",
+                        "seal_digest": "8f4c21a9e7b0",
+                        "formal_passed": True,
+                        "git_anchor_valid": True,
+                        "judge_model": "gemini-4-carbon",
+                        "cited_articles": ["ART-1", "ART-3", "ART-4"],
+                        "precedents_applied": [],
+                        "evasion_detected": False,
+                        "summary": "Conservative float64 HLLD flux matches Brio-Wu Fortran golden parity to 3.8e-14.",
+                    },
+                },
+            ],
+        },
     }
 
 
@@ -442,7 +509,9 @@ def build_repo_landscape(repo_root: Path, run_tests: bool = False) -> dict[str, 
     modules: list[dict[str, Any]] = []
     for path in sorted(repo_root.rglob("*.py")):
         rel = path.relative_to(repo_root).as_posix()
-        if rel.startswith((".git/", ".codeislaw/", ".agents/", ".githooks/", ".github/", ".venv/")) or "__pycache__" in rel:
+        if rel.startswith(
+            (".git/", ".codeislaw/", ".codeislaw-worktrees/", ".agents/", ".githooks/", ".github/", ".venv/")
+        ) or "__pycache__" in rel:
             continue
         is_contract = rel.startswith("tests/contract/") and path.name != "__init__.py" and path.name != "conftest.py"
         if is_contract:
@@ -508,6 +577,7 @@ def build_repo_landscape(repo_root: Path, run_tests: bool = False) -> dict[str, 
         "fuller_warnings": fuller_warnings,
         "transcript": transcript,
         "git_diff": git_diff,
+        "git_ledger": git_ledger_to_dict(inspect_git_ledger(repo_root, constitution)),
     }
 
 
@@ -526,7 +596,7 @@ def build_empty_repo_landscape(repo_root: Path | None) -> dict[str, Any]:
             if not path.is_file() or path.suffix.lower() not in code_exts:
                 continue
             rel = path.relative_to(resolved).as_posix()
-            if rel.startswith((".git/", ".venv/", "node_modules/", ".agents/")) or "__pycache__" in rel:
+            if rel.startswith((".git/", ".codeislaw-worktrees/", ".venv/", "node_modules/", ".agents/")) or "__pycache__" in rel:
                 continue
             modules.append(
                 {
@@ -585,6 +655,18 @@ def build_empty_repo_landscape(repo_root: Path | None) -> dict[str, Any]:
         ],
         "transcript": [],
         "git_diff": "",
+        "git_ledger": (
+            git_ledger_to_dict(inspect_git_ledger(resolved, None))
+            if resolved is not None
+            else {
+                "is_git_repo": False,
+                "current_branch": "",
+                "latest_const_tag": "",
+                "anchor": {"git_repo": False, "tag_found": False, "tag_name": "", "valid": True, "message": ""},
+                "active_bills": [],
+                "docket": [],
+            }
+        ),
     }
 
 

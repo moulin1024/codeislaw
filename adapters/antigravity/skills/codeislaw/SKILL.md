@@ -28,8 +28,9 @@ When initializing a repository that does not yet have `.codeislaw/constitution.y
    - Never finalize or write `.codeislaw/constitution.yaml` before the user explicitly replies **`RATIFY`**.
    - If the user replies `RATIFY` before seeing a final draft, present the concise draft first and ask them to confirm `RATIFY` once; if they have already seen/agreed on the draft and type `RATIFY`, immediately:
      1. Write the ratified constitution YAML and archive the conversation to `.codeislaw/convention_transcript.json`.
-     2. Run `codeislaw init <repo> --from-yaml <draft.yaml> --sovereign <handle>` to bootstrap all 5 layers (`.codeislaw/`, `tests/contract/`, `.githooks/pre-commit`, `.github/CODEOWNERS` + CI, `.agents/hooks.json`, `AGENTS.md`) and lock `.codeislaw/constitution.sha256`.
-     3. Run `codeislaw audit --repo <repo>` and `codeislaw verify-seal --repo <repo>`, then report that the Constitutional Convention is closed and sealed.
+     2. Run `codeislaw init <repo> --from-yaml <draft.yaml> --sovereign <handle>` to bootstrap all 5 layers (`.codeislaw/`, `tests/contract/`, 3-stage `.githooks/{pre-commit,commit-msg,pre-push}`, `.github/CODEOWNERS` + CI, `.agents/hooks.json`, `AGENTS.md`) and lock `.codeislaw/constitution.sha256`.
+     3. If the workspace is a Git repo, anchor the ratified constitution into an immutable Git tag via `codeislaw anchor --repo <repo> --commit --sovereign <handle>`.
+     4. Run `codeislaw audit --repo <repo>` and `codeislaw verify-seal --repo <repo>`, then report that the Constitutional Convention is closed and sealed.
 
 ---
 
@@ -37,18 +38,19 @@ When initializing a repository that does not yet have `.codeislaw/constitution.y
 
 Never let the same agent context author subordinate code and judge its own constitutional compliance:
 
-1. **Legislate (`codeislaw-legislator` subagent)**:
+1. **Legislate on an Isolated Bill Branch (`codeislaw-legislator` subagent)**:
+   - In Git repos, isolate subordinate coding on a legislative branch/worktree via `codeislaw bill start <name> --repo <repo>` (direct agent commits on `main` are blocked by `.githooks/pre-commit`).
    - Delegate implementation and Tier-1/Tier-2 unit tests to `codeislaw-legislator`.
-   - Protected Tier-0 files (`.codeislaw/**`, `tests/contract/**`) and verification suppressions (`# noqa`, `# type: ignore`, `@pytest.mark.skip`) are blocked by the `PreToolUse` Amendment Gate hook.
+   - Protected Tier-0 files (`.codeislaw/**`, `tests/contract/**`) and verification suppressions (`# noqa`, `# type: ignore`, `@pytest.mark.skip`) are blocked by the `PreToolUse` Amendment Gate hook and `.githooks/pre-commit`.
    - If Tier-0 truly needs revision, file a formal petition via `codeislaw amend propose` and stop for human approval.
 2. **Tier 2a Formal Court (Deterministic, Zero-LLM)**:
-   - Run `codeislaw verify-seal --repo <repo>` and `codeislaw review --repo <repo> --formal-only`.
+   - Run `codeislaw verify-seal --repo <repo>` (verifies both `.codeislaw/constitution.sha256` and immutable `codeislaw/const/*` Git tag tree) and `codeislaw review --repo <repo> --formal-only`.
    - Any seal breach, AST violation, forbidden pattern, suppression token, or failing contract test returns immediately to `codeislaw-legislator`.
 3. **Tier 2b Substantive Judicial Court (`codeislaw-judge` subagent — Strict Isolation)**:
    - Invoke the strictly read-only **`codeislaw-judge`** subagent in a **fresh conversation** (never forward the Legislator's reasoning trace or justifications).
    - Provide ONLY: the repository path, the task statement, and the raw `git diff`.
    - Act on the Judge's verdict:
-     - `RATIFY`: conclude and present the verified result.
+     - `RATIFY`: enact the bill into `main` via `codeislaw bill ratify <name> --repo <repo> --judge-model <model>` (merges `--no-ff` with Constitutional Trailers and attaches a `refs/notes/codeislaw` docket note), or record verdict on the commit via `codeislaw record-verdict`.
      - `REJECT_SUBSTANTIVE`: return remediation to `codeislaw-legislator`, re-run Formal Court, and re-adjudicate.
      - `ESCALATE_OPEN_TEXTURE`: pause and present the Judge's single-sentence ruling question to the user.
 
@@ -56,12 +58,16 @@ Never let the same agent context author subordinate code and judge its own const
 
 ## Phase 3 — Case Law Precedents & Formal Amendments
 
-- **Compile Human Supreme Court Ruling**:
+- **Compile Human Supreme Court Ruling** (add `--anchor` to commit & mint a new `codeislaw/const/*` Git tag):
   ```bash
   codeislaw rule --repo <repo> --article <ART-ID> --holding <HOLDING> \
-    --case "<case summary>" --principle "<binding ruling principle>"
+    --case "<case summary>" --principle "<binding ruling principle>" --anchor
   ```
 - **Formal Amendment Ratification** (only after explicit human approval):
   ```bash
-  codeislaw amend ratify <AMEND-ID> --repo <repo> --sovereign <handle>
+  codeislaw amend ratify <AMEND-ID> --repo <repo> --sovereign <handle> --anchor
+  ```
+- **Inspect Git Constitutional Docket**:
+  ```bash
+  codeislaw docket --repo <repo>
   ```

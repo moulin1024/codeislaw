@@ -33,6 +33,7 @@
           <div class="const-banner-label">
             TIER-0 CONSTITUTION FILE
             <span id="const-status-chip" class="chip chip-warn">空 · NOT ESTABLISHED</span>
+            <span id="git-anchor-chip" class="chip chip-neutral hidden"></span>
           </div>
           <div id="const-file-path" class="const-file-path">.codeislaw/constitution.yaml</div>
         </div>
@@ -48,7 +49,7 @@
       <button class="tab active" data-tab="topography">Legal Topography <span class="tab-zh">法律地貌</span></button>
       <button class="tab" data-tab="courts">Dual-Tier Courts <span class="tab-zh">双层审查</span></button>
       <button class="tab" data-tab="bench">Supreme Court <span class="tab-zh">判例与修宪</span> <span id="bench-count" class="badge-pill hidden">0</span></button>
-      <button class="tab" data-tab="history">Federalist Papers <span class="tab-zh">制宪原意</span></button>
+      <button class="tab" data-tab="history">Ledger &amp; History <span class="tab-zh">卷宗与原意</span></button>
       <div class="tabs-spacer"></div>
       <button id="btn-summon-judge" class="btn btn-accent hidden" title="Ask the isolated Constitutional Judge in chat">Summon Judge</button>
     </nav>
@@ -176,13 +177,24 @@
         </div>
       </section>
 
-      <!-- TAB 4: FEDERALIST PAPERS & FULLER AUDIT -->
+      <!-- TAB 4: GIT LEDGER, FEDERALIST PAPERS & FULLER AUDIT -->
       <section id="panel-history" class="panel">
+        <div class="card" style="margin-bottom:12px">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Git Constitutional Ledger · Legislative Branches &amp; Judicial Docket</div>
+              <div class="card-hint">Immutable `codeislaw/const/*` tag anchors, active `bill/*` worktrees, and `refs/notes/codeislaw` verdicts attached to commits.</div>
+            </div>
+            <span id="ledger-summary-chip" class="chip chip-neutral">GIT</span>
+          </div>
+          <div id="git-ledger-body" class="two-col"></div>
+        </div>
+
         <div class="two-col">
           <div class="card">
             <div class="card-header">
               <div>
-                <div class="card-title">Legislative History · Socratic Convention Transcript</div>
+                <div class="card-title">Legislative History · Convention Transcript</div>
                 <div class="card-hint">Archived `.codeislaw/convention_transcript.json` consulted by the isolated Judge on edge cases.</div>
               </div>
             </div>

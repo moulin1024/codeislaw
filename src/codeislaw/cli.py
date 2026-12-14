@@ -29,6 +29,20 @@ from codeislaw.convene import (
 )
 from codeislaw.engine import CodeIsLawEngine
 from codeislaw.formal_court import FormalCourt
+from codeislaw.git_ledger import (
+    JudicialDocketEntry,
+    abort_bill,
+    anchor_commit_and_tag,
+    anchor_constitution_tag,
+    has_dirty_tier0_files,
+    inspect_git_ledger,
+    list_bills,
+    list_constitutional_docket,
+    latest_constitution_tag,
+    ratify_bill,
+    record_judicial_note,
+    start_bill,
+)
 from codeislaw.hooks_export import export_managed_agent_hooks
 from codeislaw.judicial_court import GeminiJudicialBackend, JudicialCourt, MockJudicialBackend
 from codeislaw.legislator import DEFAULT_LEGISLATOR_MODEL, GeminiLegislatorAgent
@@ -176,6 +190,17 @@ def cmd_seal(args: argparse.Namespace) -> int:
         f"[green]Sealed {len(seal.files)} Tier-0 files[/green] "
         f"(root={seal.root_digest[:12]}, sovereign={seal.ratified_by})."
     )
+    if getattr(args, "anchor", False):
+        commit_sha, tag = anchor_commit_and_tag(
+            repo_root,
+            constitution,
+            sovereign=args.sovereign,
+            sign=getattr(args, "sign", False),
+            reason="Sealed & anchored Tier-0 Constitution",
+        )
+        if tag:
+            sha_str = f" (commit {commit_sha[:8]})" if commit_sha else ""
+            console.print(f"[bold green]Anchored immutable Git tag:[/bold green] {tag}{sha_str}")
     return 0
 
 
@@ -183,12 +208,216 @@ def cmd_verify_seal(args: argparse.Namespace) -> int:
     """Verify cryptographic integrity of all Tier-0 protected artifacts."""
     repo_root = Path(args.repo).resolve()
     constitution = load_constitution(repo_root)
-    res = verify_seal(repo_root, constitution)
+    res = verify_seal(
+        repo_root,
+        constitution,
+        check_git_anchor=not getattr(args, "skip_git_anchor", False),
+        require_signed_tag=getattr(args, "require_signed_tag", False),
+    )
     if res.valid:
         console.print(f"[green]SEAL VALID:[/green] {res.message}")
         return 0
     console.print(f"[bold red]SEAL INVALID:[/bold red] {res.message}")
     return 1
+
+
+def cmd_anchor(args: argparse.Namespace) -> int:
+    """Anchor Tier-0 Constitution to an immutable `codeislaw/const/vX.Y.Z[-rN]` Git tag."""
+    repo_root = Path(args.repo).resolve()
+    constitution = load_constitution(repo_root)
+    if args.commit:
+        commit_sha, tag = anchor_commit_and_tag(
+            repo_root=repo_root,
+            constitution=constitution,
+            sovereign=args.sovereign,
+            sign=args.sign,
+            reason=args.reason,
+        )
+        if not tag:
+            console.print("[red]Repository is not an initialized Git repo.[/red]")
+            return 1
+        sha_note = f" on sovereign commit [cyan]{commit_sha[:8]}[/cyan]" if commit_sha else ""
+        console.print(f"[bold green]Anchored Constitutional Tag:[/bold green] [cyan]{tag}[/cyan]{sha_note}")
+        return 0
+
+    dirty = has_dirty_tier0_files(repo_root, constitution)
+    if dirty:
+        console.print(
+            "[bold yellow]Uncommitted Tier-0 files detected:[/bold yellow] "
+            + ", ".join(dirty)
+            + "\nCommit them first or run [cyan]codeislaw anchor --commit[/cyan]."
+        )
+        return 1
+
+    tag = anchor_constitution_tag(
+        repo_root=repo_root,
+        constitution=constitution,
+        sovereign=args.sovereign,
+        sign=args.sign,
+        reason=args.reason,
+    )
+    if not tag:
+        console.print("[red]Repository must be an initialized Git repository with at least one commit.[/red]")
+        return 1
+    console.print(f"[bold green]Anchored Constitutional Tag:[/bold green] [cyan]{tag}[/cyan]")
+    return 0
+
+
+def cmd_bill(args: argparse.Namespace) -> int:
+    """Manage isolated Legislative Branches & Worktrees (`bill/<name>`)."""
+    repo_root = Path(args.repo).resolve()
+    action = args.bill_action
+
+    if action == "list":
+        bills = list_bills(repo_root)
+        if not bills:
+            console.print("[dim]No active legislative bills (`bill/*`).[/dim]")
+            return 0
+        tbl = Table(title="Active Legislative Bills")
+        tbl.add_column("Bill", style="bold cyan")
+        tbl.add_column("Branch")
+        tbl.add_column("HEAD")
+        tbl.add_column("Worktree")
+        for b in bills:
+            tbl.add_row(b.name, b.branch, b.head_sha, b.worktree_path or "(in-place branch)")
+        console.print(tbl)
+        return 0
+
+    if not args.name:
+        console.print(f"[red]`codeislaw bill {action}` requires a bill name.[/red]")
+        return 2
+
+    if action == "start":
+        info = start_bill(repo_root, args.name, use_worktree=not args.no_worktree)
+        console.print(
+            Panel(
+                f"Branch: [bold cyan]{info.branch}[/bold cyan] (HEAD {info.head_sha})\n"
+                f"Worktree: {info.worktree_path or str(repo_root)}\n"
+                "Develop subordinate legislation here, then ratify via "
+                f"[green]codeislaw bill ratify {info.name}[/green].",
+                title="Legislative Bill Opened",
+                border_style="cyan",
+            )
+        )
+        return 0
+
+    if action == "ratify":
+        commit_sha, entry = ratify_bill(
+            repo_root=repo_root,
+            bill_name=args.name,
+            judge_model=args.judge_model,
+            summary=args.summary,
+            run_tests=not args.skip_tests,
+        )
+        console.print(
+            Panel(
+                f"[bold green]BILL RATIFIED & ENACTED[/bold green]\n"
+                f"Merge Commit: [cyan]{commit_sha[:10]}[/cyan]\n"
+                f"Constitution Tag: {entry.constitution_tag or 'untagged'}\n"
+                f"Judge Model: {entry.judge_model}\n"
+                f"Git Note attached to: refs/notes/codeislaw",
+                title=f"Code is Law — Enacted bill/{args.name}",
+                border_style="green",
+            )
+        )
+        return 0
+
+    if action == "abort":
+        abort_bill(repo_root, args.name)
+        console.print(f"[yellow]Aborted and removed legislative bill '{args.name}'.[/yellow]")
+        return 0
+
+    return 2
+
+
+def cmd_docket(args: argparse.Namespace) -> int:
+    """Display Git Constitutional Ledger: branch, immutable tag anchor, and `refs/notes/codeislaw` docket."""
+    repo_root = Path(args.repo).resolve()
+    constitution = None
+    if (repo_root / ".codeislaw" / "constitution.yaml").exists():
+        constitution = load_constitution(repo_root)
+    snap = inspect_git_ledger(repo_root, constitution)
+    if not snap.is_git_repo:
+        console.print("[yellow]Not a Git repository.[/yellow]")
+        return 1
+
+    anchor_color = "green" if snap.anchor.valid else "red"
+    console.print(
+        Panel(
+            f"Branch: [cyan]{snap.current_branch or '(detached)'}[/cyan]  |  "
+            f"Latest Constitution Tag: [bold cyan]{snap.latest_const_tag or 'untagged'}[/bold cyan]\n"
+            f"Anchor Status: [{anchor_color}]{snap.anchor.message}[/{anchor_color}]\n"
+            f"Active Bills: {len(snap.active_bills)}",
+            title="Git Constitutional Ledger",
+            border_style=anchor_color,
+        )
+    )
+
+    rows = list_constitutional_docket(repo_root, limit=args.limit)
+    if not rows:
+        console.print("[dim]No commits found.[/dim]")
+        return 0
+
+    tbl = Table(title="Constitutional Judicial Docket (refs/notes/codeislaw)")
+    tbl.add_column("Commit", style="cyan")
+    tbl.add_column("Subject")
+    tbl.add_column("Verdict")
+    tbl.add_column("Judge")
+    tbl.add_column("Const Tag")
+    for r in rows:
+        d = r.get("docket")
+        if d:
+            v = d["verdict"]
+            v_style = "green" if v in ("RATIFIED", "FORMAL_PASS") else ("yellow" if v == "ESCALATE_OPEN_TEXTURE" else "red")
+            tbl.add_row(
+                r["short_sha"],
+                r["subject"],
+                f"[{v_style}]{v}[/{v_style}]",
+                d.get("judge_model", "-"),
+                d.get("constitution_tag", "") or "-",
+            )
+        else:
+            tbl.add_row(r["short_sha"], r["subject"], "[dim]unreviewed[/dim]", "-", "-")
+    console.print(tbl)
+    return 0
+
+
+def cmd_record_verdict(args: argparse.Namespace) -> int:
+    """Attach a structured JudicialDocketEntry onto a commit via `refs/notes/codeislaw`."""
+    repo_root = Path(args.repo).resolve()
+    constitution = load_constitution(repo_root)
+    from codeislaw.seal import SEAL_REL_PATH
+    import json
+
+    seal_digest = ""
+    seal_path = repo_root / SEAL_REL_PATH
+    if seal_path.exists():
+        try:
+            seal_digest = json.loads(seal_path.read_text(encoding="utf-8")).get("root_digest", "")[:12]
+        except Exception:
+            pass
+
+    articles = [a.strip() for a in args.articles.split(",") if a.strip()] if args.articles else []
+    precs = [p.strip() for p in args.precedents.split(",") if p.strip()] if args.precedents else []
+    entry = JudicialDocketEntry(
+        verdict=args.verdict,
+        constitution_version=constitution.version,
+        constitution_tag=latest_constitution_tag(repo_root),
+        seal_digest=seal_digest,
+        formal_passed=args.verdict in ("RATIFIED", "FORMAL_PASS"),
+        git_anchor_valid=True,
+        judge_model=args.judge_model,
+        cited_articles=articles,
+        precedents_applied=precs,
+        evasion_detected=args.evasion,
+        summary=args.summary,
+    )
+    sha = record_judicial_note(repo_root, entry, commit_ref=args.commit)
+    console.print(
+        f"[green]Recorded verdict {entry.verdict}[/green] on commit [cyan]{sha[:10]}[/cyan] "
+        "(refs/notes/codeislaw)."
+    )
+    return 0
 
 
 def cmd_audit(args: argparse.Namespace) -> int:
@@ -338,6 +567,17 @@ def cmd_rule(args: argparse.Namespace) -> int:
         f"[green]Compiled binding Case Law {prec.id}[/green] for {prec.article_id} "
         f"({prec.holding}) and updated Tier-0 seal."
     )
+    if getattr(args, "anchor", False):
+        constitution = load_constitution(repo_root)
+        _, tag = anchor_commit_and_tag(
+            repo_root,
+            constitution,
+            sovereign=args.sovereign,
+            sign=getattr(args, "sign", False),
+            reason=f"Compiled Case Law {prec.id} ({prec.article_id})",
+        )
+        if tag:
+            console.print(f"[bold green]Re-anchored Constitutional Tag:[/bold green] {tag}")
     return 0
 
 
@@ -375,6 +615,17 @@ def cmd_amend(args: argparse.Namespace) -> int:
             f"[bold green]Amendment {prop.id} RATIFIED[/bold green] by {prop.decided_by}; "
             "AGENTS.md, hooks, and SHA-256 seal updated."
         )
+        if getattr(args, "anchor", False):
+            constitution = load_constitution(repo_root)
+            _, tag = anchor_commit_and_tag(
+                repo_root,
+                constitution,
+                sovereign=args.sovereign,
+                sign=getattr(args, "sign", False),
+                reason=f"Ratified Constitutional Amendment {prop.id}",
+            )
+            if tag:
+                console.print(f"[bold green]Re-anchored Constitutional Tag:[/bold green] {tag}")
         return 0
 
     if args.amend_action == "reject":
@@ -465,11 +716,53 @@ def build_parser() -> argparse.ArgumentParser:
     p_seal = sub.add_parser("seal", help="Re-compute and sign `.codeislaw/constitution.sha256`")
     p_seal.add_argument("--repo", default=".")
     p_seal.add_argument("--sovereign", default="human_sovereign")
+    p_seal.add_argument("--anchor", action="store_true", help="Also sovereign-commit and anchor Git tag")
+    p_seal.add_argument("--sign", action="store_true", help="Cryptographically sign Git tag (-s)")
     p_seal.set_defaults(func=cmd_seal)
 
-    p_vseal = sub.add_parser("verify-seal", help="Verify Tier-0 cryptographic integrity")
+    p_vseal = sub.add_parser("verify-seal", help="Verify Tier-0 SHA-256 seal & immutable Git tag anchor")
     p_vseal.add_argument("--repo", default=".")
+    p_vseal.add_argument("--skip-git-anchor", action="store_true", help="Skip immutable Git tag anchor check")
+    p_vseal.add_argument("--require-signed-tag", action="store_true", help="Require valid GPG/SSH tag signature")
     p_vseal.set_defaults(func=cmd_verify_seal)
+
+    p_anchor = sub.add_parser("anchor", help="Anchor Tier-0 Constitution to an immutable `codeislaw/const/*` Git tag")
+    p_anchor.add_argument("--repo", default=".")
+    p_anchor.add_argument("--sovereign", default="human_sovereign")
+    p_anchor.add_argument("--sign", action="store_true", help="Create GPG/SSH signed tag (`git tag -s`)")
+    p_anchor.add_argument("--commit", action="store_true", help="Stage & sovereign-commit pending Tier-0 files first")
+    p_anchor.add_argument("--reason", default="Ratified Tier-0 Constitution")
+    p_anchor.set_defaults(func=cmd_anchor)
+
+    p_bill = sub.add_parser("bill", help="Manage isolated legislative branches & worktrees (`bill/<name>`)")
+    p_bill.add_argument("bill_action", choices=["start", "list", "ratify", "abort"])
+    p_bill.add_argument("name", nargs="?", default="")
+    p_bill.add_argument("--repo", default=".")
+    p_bill.add_argument("--no-worktree", action="store_true", help="Checkout branch in-place instead of git worktree")
+    p_bill.add_argument("--judge-model", default="codeislaw-judge")
+    p_bill.add_argument("--summary", default="")
+    p_bill.add_argument("--skip-tests", action="store_true")
+    p_bill.set_defaults(func=cmd_bill)
+
+    p_docket = sub.add_parser("docket", help="Inspect Git Constitutional Ledger & `refs/notes/codeislaw` verdicts")
+    p_docket.add_argument("--repo", default=".")
+    p_docket.add_argument("--limit", type=int, default=20)
+    p_docket.set_defaults(func=cmd_docket)
+
+    p_rv = sub.add_parser("record-verdict", help="Attach a structured Judicial Docket note onto a commit")
+    p_rv.add_argument("--repo", default=".")
+    p_rv.add_argument("--commit", default="HEAD")
+    p_rv.add_argument(
+        "--verdict",
+        choices=["RATIFIED", "FORMAL_PASS", "FORMAL_FAIL", "REJECT_SUBSTANTIVE", "ESCALATE_OPEN_TEXTURE"],
+        required=True,
+    )
+    p_rv.add_argument("--judge-model", default="codeislaw-judge")
+    p_rv.add_argument("--summary", default="")
+    p_rv.add_argument("--articles", default="", help="Comma-separated cited article IDs")
+    p_rv.add_argument("--precedents", default="", help="Comma-separated applied precedent IDs")
+    p_rv.add_argument("--evasion", action="store_true")
+    p_rv.set_defaults(func=cmd_record_verdict)
 
     p_audit = sub.add_parser("audit", help="Run Lon Fuller Internal Morality audit on constitution")
     p_audit.add_argument("--repo", default=".")
@@ -506,6 +799,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_rule.add_argument("--case", required=True)
     p_rule.add_argument("--principle", required=True)
     p_rule.add_argument("--sovereign", default="human_sovereign")
+    p_rule.add_argument("--anchor", action="store_true", help="Sovereign-commit & re-anchor Git tag")
+    p_rule.add_argument("--sign", action="store_true")
     p_rule.set_defaults(func=cmd_rule)
 
     p_amend = sub.add_parser("amend", help="Manage Tier-0 Amendment Proposals")
@@ -516,6 +811,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_amend.add_argument("--summary", default="")
     p_amend.add_argument("--justification", default="")
     p_amend.add_argument("--sovereign", default="human_sovereign")
+    p_amend.add_argument("--anchor", action="store_true", help="On ratify, sovereign-commit & re-anchor Git tag")
+    p_amend.add_argument("--sign", action="store_true")
     p_amend.set_defaults(func=cmd_amend)
 
     p_hooks = sub.add_parser("export-hooks", help="Export Antigravity hooks & AGENTS.md")

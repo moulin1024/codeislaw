@@ -58,6 +58,7 @@ def collect_sealed_files(repo_root: Path, constitution: Constitution) -> dict[st
         rel = path.relative_to(repo_root).as_posix()
         if (
             rel.startswith(".git/")
+            or rel.startswith(".codeislaw-worktrees/")
             or "__pycache__" in rel
             or rel.startswith(".pytest_cache/")
             or rel.endswith(".gitkeep")
@@ -100,8 +101,13 @@ def create_seal(
     return seal
 
 
-def verify_seal(repo_root: Path, constitution: Constitution) -> SealVerificationResult:
-    """Verify live Tier-0 files on disk against `.codeislaw/constitution.sha256`."""
+def verify_seal(
+    repo_root: Path,
+    constitution: Constitution,
+    check_git_anchor: bool = True,
+    require_signed_tag: bool = False,
+) -> SealVerificationResult:
+    """Verify live Tier-0 files on disk against `.codeislaw/constitution.sha256` AND Git tag anchor."""
     seal_path = repo_root / SEAL_REL_PATH
     if not seal_path.exists():
         return SealVerificationResult(
@@ -131,10 +137,41 @@ def verify_seal(repo_root: Path, constitution: Constitution) -> SealVerification
             unexpected.append(rel)
 
     root_ok = _compute_root_digest(current) == seal.root_digest
-    valid = root_ok and not modified and not missing and not unexpected
+    local_valid = root_ok and not modified and not missing and not unexpected
+
+    # Cross-check against immutable Git tag tree (defeats forged local `.codeislaw/constitution.sha256`!)
+    git_msg = ""
+    git_valid = True
+    if check_git_anchor:
+        from codeislaw.git_ledger import verify_git_tag_anchor
+
+        anchor = verify_git_tag_anchor(
+            repo_root, constitution, require_signature=require_signed_tag
+        )
+        if anchor.tag_found and not anchor.valid:
+            git_valid = False
+            git_msg = anchor.message
+            for f in anchor.modified_vs_tag:
+                if f not in modified:
+                    modified.append(f)
+            for f in anchor.missing_vs_tag:
+                if f not in missing:
+                    missing.append(f)
+            for f in anchor.unexpected_vs_tag:
+                if f not in unexpected:
+                    unexpected.append(f)
+        elif anchor.tag_found:
+            git_msg = f" + Git anchor '{anchor.tag_name}' verified"
+
+    valid = local_valid and git_valid
 
     if valid:
-        msg = f"Constitutional seal intact ({len(current)} Tier-0 files verified, root={seal.root_digest[:12]})."
+        msg = (
+            f"Constitutional seal intact ({len(current)} Tier-0 files verified, "
+            f"root={seal.root_digest[:12]}{git_msg})."
+        )
+    elif not git_valid:
+        msg = git_msg
     else:
         parts = []
         if modified:

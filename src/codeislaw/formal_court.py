@@ -30,7 +30,15 @@ from codeislaw.seal import SEAL_REL_PATH, verify_seal
 def _iter_matching_files(repo_root: Path, glob_pattern: str) -> list[Path]:
     matches: list[Path] = []
     seen: set[Path] = set()
-    excluded_roots = (".codeislaw/", ".agents/", ".githooks/", ".github/", ".venv/", ".git/")
+    excluded_roots = (
+        ".codeislaw/",
+        ".codeislaw-worktrees/",
+        ".agents/",
+        ".githooks/",
+        ".github/",
+        ".venv/",
+        ".git/",
+    )
     for path in sorted(repo_root.glob(glob_pattern)):
         if not path.is_file() or path.suffix != ".py" or path in seen:
             continue

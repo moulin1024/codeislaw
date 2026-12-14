@@ -8,8 +8,9 @@
 
 | Layer | Role | Implementation |
 | :--- | :--- | :--- |
-| **Tier 0 · Sovereign Constitution** | Immutable human-ratified invariants | `.codeislaw/constitution.yaml` + cryptographic SHA-256 seal (`.codeislaw/constitution.sha256`) + Legislative History (`convention_transcript.json`) |
-| **Rule of Change · Amendment Gate** | Blocks unauthorized Tier-0 & test tampering | Tool-boundary interceptor (`PreToolUse` in Antigravity, `tool.execute.before` in OpenCode, local `.githooks/pre-commit`) |
+| **Tier 0 · Sovereign Constitution** | Immutable human-ratified invariants | `.codeislaw/constitution.yaml` + SHA-256 seal (`.codeislaw/constitution.sha256`) + **immutable Git tag anchor (`codeislaw/const/vX.Y.Z`)** |
+| **Rule of Change · Amendment Gate** | Blocks unauthorized Tier-0 & test tampering | Tool-boundary interceptor (`PreToolUse` in Antigravity, `tool.execute.before` in OpenCode) + **3-stage `.githooks/` (`pre-commit`, `commit-msg`, `pre-push`)** |
+| **Git Constitutional Ledger** | Branch separation & immutable court docket | Isolated `bill/<name>` branches + `.codeislaw-worktrees/`, Constitutional Git Trailers, and **`refs/notes/codeislaw` Judicial Docket** |
 | **Tier 2a · Formal Court** | Zero-LLM deterministic compliance | SHA-256 seal check + Python `ast` dependency/pattern/suppression rules + locked `pytest tests/contract` |
 | **Tier 2b · Judicial Court** | Separation of Powers anti-evasion review | Calibrated `gemini-decision-1` screening (`0` output tokens, operationalizing Hart's Core vs. Penumbra) + context-isolated read-only `codeislaw-judge` (`gemini-4-carbon` or cross-model OpenCode subagent) |
 | **Living Case Law** | Resolves Open Texture without re-escalation | Human Supreme Court rulings compiled into `.codeislaw/precedents/PREC-XXX.yaml` with automatic Tier-0 re-sealing |
@@ -38,13 +39,27 @@ codeislaw init /path/to/project --from-yaml constitution.yaml --sovereign moulin
 codeislaw init /path/to/project --with-opencode --judge-model google/gemini-4-carbon
 ```
 
-### 2. Day 1..N — Verify Seal & Run Constitutional Review
+### 2. Day 1..N — Git Constitutional Ledger (Anchors, Bills & Judicial Docket)
 
 ```bash
+# Anchor ratified Tier-0 Constitution into an immutable Git tag (defeats forged local seals)
+codeislaw anchor --repo /path/to/project --commit --sovereign moulin1024   # add --sign for GPG/SSH
+
+# Open an isolated legislative branch & worktree (`bill/<name>`) for autonomous coding
+codeislaw bill start add-hlld-flux --repo /path/to/project
+codeislaw bill list --repo /path/to/project
+
+# Verify seal (local SHA-256 + immutable Git tag tree) & Formal / Judicial Courts
 codeislaw verify-seal --repo /path/to/project
 codeislaw review --repo /path/to/project --formal-only         # Zero-LLM Seal + AST + contracts
 codeislaw review --repo /path/to/project --backend gemini      # + gemini-decision-1 & isolated Judge
 codeislaw audit --repo /path/to/project                        # Lon Fuller Internal Morality audit
+
+# Ratify a passing bill into main with Constitutional Trailers + `refs/notes/codeislaw` docket note
+codeislaw bill ratify add-hlld-flux --repo /path/to/project --judge-model gemini-4-carbon
+
+# Inspect commit-attached Judicial Docket (`refs/notes/codeislaw`) & tag anchor health
+codeislaw docket --repo /path/to/project
 ```
 
 ### 3. Human Supreme Court Precedents & Formal Amendments
