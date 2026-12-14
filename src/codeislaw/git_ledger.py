@@ -609,6 +609,7 @@ def ratify_bill(
         repo_root, ["diff", "--name-only", f"{main_branch}...{branch}"]
     ).stdout.splitlines()
     from codeislaw.seal import _matches_protected
+    from codeislaw.waivers import active_waivers, waiver_matches_scope
 
     for rel in diff_files:
         rel = rel.strip()
@@ -619,6 +620,20 @@ def ratify_bill(
                 f"Cannot ratify bill '{branch}': touches protected Tier-0 file '{rel}'. "
                 "Use `codeislaw amend` instead."
             )
+
+    # Constitutional Derogation Guard: block merge into `main` if bill relies on a non-mergeable emergency waiver!
+    bill_waivers = active_waivers(eval_root, current_branch=branch)
+    applied_waiver_ids: list[str] = []
+    for w in bill_waivers:
+        touched_in_scope = any(waiver_matches_scope(w, rel.strip()) for rel in diff_files if rel.strip())
+        if touched_in_scope or (w.branch == branch):
+            if not w.allow_merge_to_main:
+                raise RuntimeError(
+                    f"Cannot ratify bill '{branch}' into '{main_branch}' while non-mergeable emergency "
+                    f"waiver '{w.id}' ({w.article_id}, expires {w.expires_at[:10]}) is active. "
+                    "Remediate code and run `codeislaw waive revoke` before merging into main."
+                )
+            applied_waiver_ids.append(w.id)
 
     const_tag = latest_constitution_tag(repo_root)
     seal_digest = ""
@@ -646,6 +661,8 @@ def ratify_bill(
     ]
     if precs:
         merge_msg_lines.append(f"Precedents-Applied: {', '.join(precs)}")
+    if applied_waiver_ids:
+        merge_msg_lines.append(f"Sovereign-Waivers: {', '.join(applied_waiver_ids)}")
 
     # Ensure we are on main before merging
     if current_branch(repo_root) != main_branch:

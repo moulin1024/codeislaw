@@ -35,6 +35,7 @@ from codeislaw.git_ledger import git_ledger_to_dict, inspect_git_ledger
 from codeislaw.legal_style import format_style_badge
 from codeislaw.precedent_compiler import PrecedentCompiler
 from codeislaw.seal import verify_seal
+from codeislaw.waivers import list_waivers
 
 
 APP_URI = "ui://codeislaw/courtroom.html"
@@ -206,6 +207,7 @@ def _build_openmhd_preview_state() -> dict[str, Any]:
             },
         ],
         "precedents": [],
+        "waivers": [],
         "amendments": [
             {
                 "id": "AMEND-001",
@@ -571,6 +573,7 @@ def build_repo_landscape(repo_root: Path, run_tests: bool = False) -> dict[str, 
         },
         "articles": articles_payload,
         "precedents": [p.model_dump(mode="json") for p in precedents],
+        "waivers": [w.model_dump(mode="json") for w in list_waivers(repo_root)],
         "amendments": [a.model_dump(mode="json") for a in amendments],
         "formal": {
             "passed": formal_res.passed,
@@ -650,6 +653,7 @@ def build_empty_repo_landscape(repo_root: Path | None) -> dict[str, Any]:
         },
         "articles": [],
         "precedents": [],
+        "waivers": [],
         "amendments": [],
         "formal": {
             "passed": False,

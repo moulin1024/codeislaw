@@ -271,6 +271,7 @@ description: Operate Code is Law constitutional governance in OpenCode across he
 2. **L0 Formal Court (Once)**: Run `codeislaw_verify_seal` + `codeislaw_formal_review` (or commit once through `.githooks/pre-commit`).
 3. **L1 Magistrate (Default Fast Path) vs. L2 Appellate (Escalation Only)**: Generate a single-turn pre-packed brief via `codeislaw prepare-judge --base main --tier magistrate` and summon context-isolated **`@codeislaw-judge`** (zero file-read ping-pong). Escalate to `--tier appellate` (or `--opinion-mode opinion`) only on `ESCALATE_OPEN_TEXTURE`, high-risk changes, or contested appeals.
 4. **L3 Supreme Court & Enactment**: On `RATIFY`, enact via `codeislaw bill ratify <name> --court-tier <l1_magistrate|l2_appellate>`. On `REJECT_SUBSTANTIVE`, fix inline and re-verify; on confirmed `ESCALATE_OPEN_TEXTURE`, present the `Whether ...` issue to the Human Sovereign and compile Case Law via `codeislaw_rule` so future cases drop back to L1/L0.
+5. **Constitutional Crisis Halt**: If a user request directly conflicts with a Tier-0 article, halt BEFORE editing, cite the conflicting article, and present the 4 explicit options: (1) Uphold Constitution, (2) Scoped Sunset Waiver (`codeislaw waive grant`, blocks `main` merge by default), (3) Formal Amendment (`codeislaw amend`), or (4) Re-convene.
 
 ## 3. Visual Legal Topography Dashboard (Browser)
 ```bash

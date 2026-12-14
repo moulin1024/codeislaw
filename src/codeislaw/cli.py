@@ -79,6 +79,13 @@ from codeislaw.replays import (
     load_strunk_1918_text,
 )
 from codeislaw.seal import create_seal, verify_seal
+from codeislaw.waivers import (
+    active_waivers,
+    check_task_constitutional_conflict,
+    grant_waiver,
+    list_waivers,
+    revoke_waiver,
+)
 from codeislaw.web_courtroom import serve_courtroom
 
 
@@ -604,6 +611,10 @@ def cmd_prepare_judge(args: argparse.Namespace) -> int:
         diff_text = proc.stdout if proc.returncode == 0 else ""
 
     history = load_legislative_history(repo_root) if args.tier == "appellate" else ""
+    from codeislaw.git_ledger import current_branch, is_git_repo
+
+    cur_br = current_branch(repo_root) if is_git_repo(repo_root) else ""
+    waivers = active_waivers(repo_root, current_branch=cur_br)
     packet = build_prepacked_judge_prompt(
         constitution=constitution,
         precedents=precedents,
@@ -612,6 +623,7 @@ def cmd_prepare_judge(args: argparse.Namespace) -> int:
         court_tier=args.tier,
         opinion_mode=args.opinion_mode or constitution.opinion_mode,
         legislative_history=history,
+        waivers=waivers,
     )
     sys.stdout.write(packet + "\n")
     return 0
@@ -677,6 +689,112 @@ def cmd_rule(args: argparse.Namespace) -> int:
         if tag:
             console.print(f"[bold green]Re-anchored Constitutional Tag:[/bold green] {tag}")
     return 0
+
+
+def cmd_waive(args: argparse.Namespace) -> int:
+    """Manage Scoped Sunset Emergency Waivers (Constitutional Derogations)."""
+    repo_root = Path(args.repo).resolve()
+    action = args.waive_action
+
+    if action == "list":
+        waivers = list_waivers(repo_root)
+        if not waivers:
+            console.print("[dim]No constitutional waivers on file.[/dim]")
+            return 0
+        tbl = Table(title="Constitutional Sunset Waivers (.codeislaw/waivers/)")
+        tbl.add_column("ID", style="bold cyan")
+        tbl.add_column("Article")
+        tbl.add_column("Scope")
+        tbl.add_column("Branch")
+        tbl.add_column("Merge Main")
+        tbl.add_column("Expires")
+        tbl.add_column("Status")
+        for w in waivers:
+            tbl.add_row(
+                w.id,
+                w.article_id,
+                ", ".join(w.scope_paths),
+                w.branch or "(any)",
+                "YES" if w.allow_merge_to_main else "BLOCKED",
+                w.expires_at[:10],
+                w.status,
+            )
+        console.print(tbl)
+        return 0
+
+    if action == "grant":
+        waiver = grant_waiver(
+            repo_root=repo_root,
+            article_id=args.article,
+            scope_paths=args.scope,
+            reason=args.reason,
+            ttl_days=args.ttl_days,
+            branch=args.branch,
+            allow_merge_to_main=args.allow_merge_to_main,
+            sovereign=args.sovereign,
+        )
+        console.print(
+            Panel(
+                f"[bold yellow]SCOPED SUNSET WAIVER GRANTED ({waiver.id})[/bold yellow]\n"
+                f"Article Waived: {waiver.article_id}\n"
+                f"Scope: {', '.join(waiver.scope_paths)}\n"
+                f"Branch Lock: {waiver.branch or '(any)'}  |  Allow Merge to Main: {waiver.allow_merge_to_main}\n"
+                f"Sunset Expiry: {waiver.expires_at}\n"
+                f"Reason: {waiver.reason}\n"
+                "Tier-0 SHA-256 seal updated.",
+                title="Constitutional Derogation",
+                border_style="yellow",
+            )
+        )
+        if args.anchor:
+            constitution = load_constitution(repo_root)
+            _, tag = anchor_commit_and_tag(
+                repo_root,
+                constitution,
+                sovereign=args.sovereign,
+                sign=args.sign,
+                reason=f"Granted scoped waiver {waiver.id} ({waiver.article_id})",
+            )
+            if tag:
+                console.print(f"[bold green]Re-anchored Constitutional Tag:[/bold green] {tag}")
+        return 0
+
+    if action == "revoke":
+        waiver = revoke_waiver(repo_root, args.id, sovereign=args.sovereign)
+        console.print(f"[green]Revoked waiver {waiver.id}[/green] and re-sealed Tier 0.")
+        if args.anchor:
+            constitution = load_constitution(repo_root)
+            _, tag = anchor_commit_and_tag(
+                repo_root,
+                constitution,
+                sovereign=args.sovereign,
+                sign=args.sign,
+                reason=f"Revoked waiver {waiver.id}",
+            )
+            if tag:
+                console.print(f"[bold green]Re-anchored Constitutional Tag:[/bold green] {tag}")
+        return 0
+
+    return 2
+
+
+def cmd_crisis_check(args: argparse.Namespace) -> int:
+    """Run upfront Constitutional Crisis conflict detection before authoring starts."""
+    repo_root = Path(args.repo).resolve()
+    constitution = load_constitution(repo_root)
+    report = check_task_constitutional_conflict(constitution, args.task)
+    if not report.conflict_detected:
+        console.print("[green]No upfront constitutional conflict detected.[/green]")
+        return 0
+    console.print(
+        Panel(
+            f"[bold red]{report.halt_message}[/bold red]\n\n"
+            + "\n".join(report.resolution_options),
+            title="Constitutional Crisis Halt (Ulysses Precommitment)",
+            border_style="red",
+        )
+    )
+    return 1
 
 
 def cmd_amend(args: argparse.Namespace) -> int:
@@ -1066,6 +1184,26 @@ def build_parser() -> argparse.ArgumentParser:
     p_rule.add_argument("--anchor", action="store_true", help="Sovereign-commit & re-anchor Git tag")
     p_rule.add_argument("--sign", action="store_true")
     p_rule.set_defaults(func=cmd_rule)
+
+    p_waive = sub.add_parser("waive", help="Manage Scoped Sunset Emergency Waivers (Constitutional Derogations)")
+    p_waive.add_argument("waive_action", choices=["list", "grant", "revoke"])
+    p_waive.add_argument("id", nargs="?", default="")
+    p_waive.add_argument("--repo", default=".")
+    p_waive.add_argument("--article", default="")
+    p_waive.add_argument("--scope", action="append", default=[], help="Explicit file/glob scope (repeatable; blanket '**' forbidden)")
+    p_waive.add_argument("--reason", default="")
+    p_waive.add_argument("--ttl-days", type=int, default=7, help="Mandatory sunset expiry in days (1-90)")
+    p_waive.add_argument("--branch", default="", help="Optional branch lock (e.g. bill/quick-spike)")
+    p_waive.add_argument("--allow-merge-to-main", action="store_true", help="Permit merging waived branch into main (blocked by default)")
+    p_waive.add_argument("--sovereign", default="human_sovereign")
+    p_waive.add_argument("--anchor", action="store_true", help="Sovereign-commit & re-anchor Git tag")
+    p_waive.add_argument("--sign", action="store_true")
+    p_waive.set_defaults(func=cmd_waive)
+
+    p_crisis = sub.add_parser("crisis-check", help="Pre-authoring Constitutional Crisis conflict detector (Ulysses Halt)")
+    p_crisis.add_argument("--repo", default=".")
+    p_crisis.add_argument("--task", required=True)
+    p_crisis.set_defaults(func=cmd_crisis_check)
 
     p_amend = sub.add_parser("amend", help="Manage Tier-0 Amendment Proposals")
     p_amend.add_argument("amend_action", choices=["list", "propose", "ratify", "reject"])

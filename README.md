@@ -81,7 +81,13 @@ codeislaw rule --repo /path/to/project \
 
 # Formal Tier-0 amendment workflow
 codeislaw amend list --repo /path/to/project
-codeislaw amend ratify AMEND-001 --repo /path/to/project --sovereign moulin1024
+codeislaw amend ratify AMEND-001 --repo /path/to/project --sovereign moulin1024 --anchor
+
+# Constitutional Crisis Halt & Scoped Sunset Emergency Waivers (Derogations)
+codeislaw crisis-check --repo /path/to/project --task "Use float32 and nan_to_num for quick prototype"
+codeislaw waive grant --repo /path/to/project --article ART-4 --scope experiments/proto.py --ttl-days 7 --reason "Temporary spike" --anchor
+codeislaw waive list --repo /path/to/project
+codeislaw waive revoke WAIVE-001 --repo /path/to/project --anchor
 ```
 
 ### 4. Interactive Courtroom Dashboard (Legal Topography)

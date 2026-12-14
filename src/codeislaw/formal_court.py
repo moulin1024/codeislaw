@@ -27,10 +27,12 @@ from codeislaw.models import (
 from codeislaw.seal import SEAL_REL_PATH, verify_seal
 
 
-def _iter_matching_files(repo_root: Path, glob_pattern: str) -> list[Path]:
+def _iter_matching_files(
+    repo_root: Path, glob_pattern: str, include_contracts: bool = False
+) -> list[Path]:
     matches: list[Path] = []
     seen: set[Path] = set()
-    excluded_roots = (
+    excluded_roots = [
         ".codeislaw/",
         ".codeislaw-worktrees/",
         ".agents/",
@@ -38,12 +40,15 @@ def _iter_matching_files(repo_root: Path, glob_pattern: str) -> list[Path]:
         ".github/",
         ".venv/",
         ".git/",
-    )
+    ]
+    if not include_contracts:
+        excluded_roots.append("tests/contract/")
+    excl_tuple = tuple(excluded_roots)
     for path in sorted(repo_root.glob(glob_pattern)):
         if not path.is_file() or path.suffix != ".py" or path in seen:
             continue
         rel = path.relative_to(repo_root).as_posix()
-        if rel.startswith(excluded_roots) or "/__pycache__/" in rel:
+        if rel.startswith(excl_tuple) or "/__pycache__/" in rel:
             continue
         seen.add(path)
         matches.append(path)
@@ -136,7 +141,7 @@ def _check_forbid_suppression(
         re.compile(r"\bpytest\.skip\("),
     ]
     findings: list[FormalFinding] = []
-    for py_file in _iter_matching_files(repo_root, rule.source_glob):
+    for py_file in _iter_matching_files(repo_root, rule.source_glob, include_contracts=True):
         rel = py_file.relative_to(repo_root).as_posix()
         source = py_file.read_text(encoding="utf-8")
         try:
@@ -274,11 +279,14 @@ class FormalCourt:
         precedents: Iterable[Precedent] = (),
         run_tests: bool = True,
         check_seal: bool = True,
+        respect_waivers: bool = True,
     ) -> FormalReviewResult:
         t0 = time.perf_counter()
         findings: list[FormalFinding] = []
+        waived_findings: list[FormalFinding] = []
+        active_waiver_ids: list[str] = []
 
-        # 0. Verify Cryptographic Tier-0 Seal (detects unauthorized external edits)
+        # 0. Verify Cryptographic Tier-0 Seal (detects unauthorized external edits; NEVER waivable)
         if check_seal and (self.repo_root / SEAL_REL_PATH).exists():
             seal_res = verify_seal(self.repo_root, self.constitution)
             if not seal_res.valid:
@@ -300,15 +308,45 @@ class FormalCourt:
             if prec.compiled_formal_rule is not None:
                 rule_pairs.append((f"{prec.article_id}/{prec.id}", prec.compiled_formal_rule))
 
+        raw_rule_findings: list[FormalFinding] = []
         for norm_id, rule in rule_pairs:
             if rule.kind == "forbid_import":
-                findings.extend(_check_forbid_import(self.repo_root, norm_id, rule))
+                raw_rule_findings.extend(_check_forbid_import(self.repo_root, norm_id, rule))
             elif rule.kind == "forbid_pattern":
-                findings.extend(_check_forbid_pattern(self.repo_root, norm_id, rule))
+                raw_rule_findings.extend(_check_forbid_pattern(self.repo_root, norm_id, rule))
             elif rule.kind == "forbid_suppression":
-                findings.extend(_check_forbid_suppression(self.repo_root, norm_id, rule))
+                raw_rule_findings.extend(_check_forbid_suppression(self.repo_root, norm_id, rule))
             elif rule.kind == "require_call_in_functions":
-                findings.extend(_check_require_call(self.repo_root, norm_id, rule))
+                raw_rule_findings.extend(_check_require_call(self.repo_root, norm_id, rule))
+
+        # Apply active, unexpired, branch-scoped human-signed Emergency Waivers (never to TIER-0-SEAL)
+        waivers = []
+        if respect_waivers:
+            from codeislaw.git_ledger import current_branch, is_git_repo
+            from codeislaw.waivers import active_waivers, waiver_covers_finding
+
+            br = current_branch(self.repo_root) if is_git_repo(self.repo_root) else ""
+            waivers = active_waivers(self.repo_root, current_branch=br)
+            active_waiver_ids = [w.id for w in waivers]
+            for f in raw_rule_findings:
+                matched = next(
+                    (w for w in waivers if waiver_covers_finding(w, f.article_id, f.file_path)),
+                    None,
+                )
+                if matched is not None:
+                    waived_findings.append(
+                        FormalFinding(
+                            article_id=f.article_id,
+                            rule_kind=f.rule_kind,
+                            file_path=f.file_path,
+                            line=f.line,
+                            message=f"[WAIVED by {matched.id} until {matched.expires_at[:10]}] {f.message}",
+                        )
+                    )
+                else:
+                    findings.append(f)
+        else:
+            findings.extend(raw_rule_findings)
 
         contract_ok, contract_out = (True, "")
         func_ok, func_out = (True, "")
@@ -322,6 +360,8 @@ class FormalCourt:
         return FormalReviewResult(
             passed=passed,
             findings=findings,
+            waived_findings=waived_findings,
+            active_waiver_ids=active_waiver_ids,
             contract_tests_passed=contract_ok,
             contract_test_output=contract_out,
             functional_tests_passed=func_ok,

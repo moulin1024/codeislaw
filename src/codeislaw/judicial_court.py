@@ -22,7 +22,7 @@ from abc import ABC, abstractmethod
 import json
 from pathlib import Path
 import time
-from typing import Callable, Iterable
+from typing import Any, Callable, Iterable
 
 from codeislaw.legal_style import (
     build_judicial_opinion_guidance,
@@ -163,6 +163,7 @@ def build_prepacked_judge_prompt(
     court_tier: str = "magistrate",
     opinion_mode: str | None = None,
     legislative_history: str = "",
+    waivers: Iterable[Any] = (),
 ) -> str:
     """Build a self-contained single-turn audit packet for an isolated Judge subagent.
 
@@ -190,6 +191,16 @@ def build_prepacked_judge_prompt(
         if prec_list
         else "(None)"
     )
+    waiver_list = list(waivers)
+    waivers_md = (
+        "\n\n### Active Human-Signed Scoped Waivers (Honor ONLY Within Exact Scope & Article)\n"
+        + "\n".join(
+            f"- `{w.id}` waives `{w.article_id}` strictly on `{', '.join(w.scope_paths)}` until `{w.expires_at}` (reason: {w.reason})"
+            for w in waiver_list
+        )
+        if waiver_list
+        else ""
+    )
     history_md = (
         f"\n\n### Legislative History (Convention Transcript)\n{legislative_history}"
         if (court_tier == "appellate" and legislative_history)
@@ -207,6 +218,7 @@ def build_prepacked_judge_prompt(
         f"{style_guidance}\n\n"
         f"### Tier-0 Constitution (`{constitution.name}` v{constitution.version})\n{articles_md}\n\n"
         f"### Binding Case Law Precedents\n{precs_md}"
+        f"{waivers_md}"
         f"{history_md}\n\n"
         f"### Raw Untrusted `git diff`\n```diff\n{diff_text.strip()}\n```\n\n"
         "Return your structured opinion (`Verdict`: `RATIFY` | `REJECT_SUBSTANTIVE` | `ESCALATE_OPEN_TEXTURE`, "

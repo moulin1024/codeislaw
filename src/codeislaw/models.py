@@ -214,6 +214,40 @@ class AmendmentProposal(BaseModel):
     )
 
 
+class ConstitutionalWaiver(BaseModel):
+    """Scoped, time-bounded Emergency Derogation granted strictly by the Human Sovereign.
+
+    Implements a constitutional sunset clause: suspends ONE specific article strictly
+    within explicit `scope_paths` (never blanket `**`) until `expires_at`, and by default
+    blocks merging waived code into `main` (`allow_merge_to_main=False`).
+    """
+
+    id: str
+    article_id: str
+    scope_paths: list[str]
+    reason: str
+    branch: str = ""
+    allow_merge_to_main: bool = False
+    granted_by: str = "human_sovereign"
+    created_at: str = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat()
+    )
+    expires_at: str
+    status: Literal["ACTIVE", "REVOKED"] = "ACTIVE"
+    revoked_by: str | None = None
+    revoked_at: str | None = None
+
+
+class ConstitutionalConflictReport(BaseModel):
+    """Pre-authoring Constitutional Crisis detection result (Ulysses Precommitment Halt)."""
+
+    conflict_detected: bool
+    conflicting_articles: list[str] = Field(default_factory=list)
+    matched_signals: list[str] = Field(default_factory=list)
+    halt_message: str = ""
+    resolution_options: list[str] = Field(default_factory=list)
+
+
 class ConstitutionalSeal(BaseModel):
     """Cryptographic SHA-256 manifest sealing all Tier-0 protected artifacts."""
 
@@ -290,6 +324,8 @@ class FormalReviewResult(BaseModel):
 
     passed: bool
     findings: list[FormalFinding] = Field(default_factory=list)
+    waived_findings: list[FormalFinding] = Field(default_factory=list)
+    active_waiver_ids: list[str] = Field(default_factory=list)
     contract_tests_passed: bool = True
     contract_test_output: str = ""
     functional_tests_passed: bool = True

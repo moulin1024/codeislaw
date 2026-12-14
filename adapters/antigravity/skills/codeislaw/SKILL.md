@@ -68,6 +68,12 @@ Never let the same context author subordinate code/prose and judge its own const
   ```bash
   codeislaw amend ratify <AMEND-ID> --repo <repo> --sovereign <handle> --anchor
   ```
+- **Constitutional Crisis Halt & Scoped Sunset Waivers**:
+  If a user request directly conflicts with a ratified Tier-0 article, halt BEFORE editing (`codeislaw crisis-check --repo <repo> --task "..."`), cite the conflicting article, and ask the Human Sovereign to choose: (1) Uphold Constitution, (2) Scoped Sunset Waiver (sealed in Tier 0, blocks `main` merge by default), (3) Formal Amendment, or (4) Re-convene.
+  ```bash
+  codeislaw waive grant --repo <repo> --article <ART-ID> --scope <path> --ttl-days 7 --reason "<why>" --anchor
+  codeislaw waive revoke <WAIVE-ID> --repo <repo> --anchor
+  ```
 - **Inspect Git Constitutional Docket**:
   ```bash
   codeislaw docket --repo <repo>
