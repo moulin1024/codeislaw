@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class GovernanceMode(str, Enum):
@@ -90,36 +90,91 @@ class SecondaryRules(BaseModel):
 
 
 class Constitution(BaseModel):
-    """Repository-level Tier-0 Constitution ratified by human sovereigns."""
+    """Repository-level Tier-0 Constitution ratified by human sovereigns.
+
+    Uses a unified US jurisprudential drafting grammar (Black-Letter Rule + Proviso,
+    Holding-First IRAC / SCOTUS Opinion) localized into any target `language`
+    (`en`, `zh`, `ja`, `de`, `fr`, ...) with dual verbosity `opinion_mode`
+    (`concise` | `opinion`).
+    """
 
     name: str
     version: str = "1.0.0"
-    legal_style: str = Field(
-        default="en-us",
-        description="Built-in legal drafting style pack ('en-us' or 'zh-cn').",
+    language: str = Field(
+        default="en",
+        description="Target output language tag (e.g. 'en', 'zh', 'ja', 'de', 'fr').",
+    )
+    opinion_mode: Literal["concise", "opinion"] = Field(
+        default="concise",
+        description="Judicial opinion verbosity: 'concise' (Holding-First IRAC) or 'opinion' (full SCOTUS Opinion of the Court).",
     )
     preamble: str = ""
     secondary_rules: SecondaryRules = Field(default_factory=SecondaryRules)
     articles: list[ConstitutionalArticle] = Field(default_factory=list)
 
-    @field_validator("legal_style", mode="before")
+    @model_validator(mode="before")
     @classmethod
-    def _normalize_legal_style(cls, value: Any) -> str:
+    def _migrate_legacy_legal_style(cls, data: Any) -> Any:
+        """Accept legacy `legal_style: zh-cn | en-us` YAML field seamlessly."""
+        if isinstance(data, dict) and "legal_style" in data:
+            data = dict(data)
+            legacy = data.pop("legal_style")
+            if legacy and not data.get("language"):
+                data["language"] = legacy
+        return data
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def _normalize_language_field(cls, value: Any) -> str:
         if value is None or str(value).strip() == "":
-            return "en-us"
-        key = str(value).strip().lower().replace("_", "-")
+            return "en"
+        raw = str(value).strip().lower().replace("_", "-")
         aliases = {
-            "en": "en-us",
-            "en-us": "en-us",
-            "us": "en-us",
-            "english": "en-us",
-            "zh": "zh-cn",
-            "zh-cn": "zh-cn",
-            "cn": "zh-cn",
-            "chinese": "zh-cn",
+            "en": "en",
+            "en-us": "en",
+            "en-gb": "en",
+            "us": "en",
+            "english": "en",
+            "zh": "zh",
+            "zh-cn": "zh",
+            "zh-hans": "zh",
+            "zh-tw": "zh-tw",
+            "cn": "zh",
+            "chinese": "zh",
+            "ja": "ja",
+            "ja-jp": "ja",
+            "jp": "ja",
+            "japanese": "ja",
+            "de": "de",
+            "de-de": "de",
+            "german": "de",
+            "fr": "fr",
+            "fr-fr": "fr",
+            "french": "fr",
+        }
+        if raw in aliases:
+            return aliases[raw]
+        if all(ch.isalnum() or ch == "-" for ch in raw) and raw[0].isalpha():
+            return raw
+        raise ValueError(f"Invalid language tag '{value}'. Example tags: en, zh, ja, de, fr.")
+
+    @field_validator("opinion_mode", mode="before")
+    @classmethod
+    def _normalize_opinion_mode_field(cls, value: Any) -> str:
+        if value is None or str(value).strip() == "":
+            return "concise"
+        key = str(value).strip().lower()
+        aliases = {
+            "concise": "concise",
+            "short": "concise",
+            "irac": "concise",
+            "opinion": "opinion",
+            "full": "opinion",
+            "scotus": "opinion",
+            "justice": "opinion",
         }
         if key not in aliases:
-            raise ValueError(f"Unsupported legal_style '{value}'. Supported styles: en-us, zh-cn")
+            raise ValueError(f"Unsupported opinion_mode '{value}'. Supported modes: concise, opinion")
         return aliases[key]
 
 

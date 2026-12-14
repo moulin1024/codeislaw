@@ -21,7 +21,13 @@ from typing import Callable
 
 from codeislaw.bootstrap import BootstrapReport, bootstrap_infra, detect_repo_mode
 from codeislaw.constitution import audit_constitution_fuller
-from codeislaw.legal_style import DEFAULT_LEGAL_STYLE, get_style_pack, normalize_style_code
+from codeislaw.legal_style import (
+    DEFAULT_LANGUAGE,
+    DEFAULT_OPINION_MODE,
+    build_constitution_drafting_guidance,
+    normalize_language,
+    normalize_opinion_mode,
+)
 from codeislaw.models import (
     Constitution,
     ConstitutionalArticle,
@@ -128,15 +134,19 @@ def scan_repo_archaeology(
 def default_starter_constitution(
     project_name: str,
     goal: str = "",
-    legal_style: str = DEFAULT_LEGAL_STYLE,
+    language: str = DEFAULT_LANGUAGE,
+    opinion_mode: str = DEFAULT_OPINION_MODE,
+    legal_style: str | None = None,
 ) -> Constitution:
-    """Minimal, domain-agnostic starter Constitution in the selected `legal_style` (`en-us` or `zh-cn`)."""
-    style = normalize_style_code(legal_style)
-    if style == "zh-cn":
+    """Minimal, domain-agnostic starter Constitution using unified US Black-Letter structure."""
+    lang = normalize_language(legal_style or language)
+    mode = normalize_opinion_mode(opinion_mode)
+    if lang.startswith("zh"):
         return Constitution(
             name=f"{project_name} 根本法",
             version="1.0.0",
-            legal_style="zh-cn",
+            language=lang,
+            opinion_mode=mode,
             preamble=(
                 f"本根本法规范 {project_name} 的自主编码与下位法实现。"
                 + (f"项目目标：{goal}" if goal else "")
@@ -151,8 +161,8 @@ def default_starter_constitution(
                     id="ART-1",
                     title="核心不变量",
                     statement=(
-                        "下位法实现应当在设计层面严格满足项目核心正确性、守恒性或安全不变量，"
-                        "不得采用事后重标定、静默降级或变通绕过手段通过测试。"
+                        "（a）规则：下位法实现应当在设计层面严格满足项目核心正确性、守恒性或安全不变量。"
+                        "（b）禁止：任何实现不得采用事后全局缩放、静默降级或变通绕过手段通过测试。"
                     ),
                     rationale="防止表面通过单元测试而实质违背系统核心约束的投机规避行为。",
                     violation_criteria=(
@@ -167,8 +177,9 @@ def default_starter_constitution(
                     id="ART-2",
                     title="校验完整性",
                     statement=(
-                        "下位法代码不得抑制静态检查（# noqa、# type: ignore），"
+                        "（a）禁止：下位法代码不得抑制静态检查（# noqa、# type: ignore），"
                         "不得跳过或放宽测试（@pytest.mark.skip），不得篡改受保护的 Tier-0 契约文件。"
+                        "（b）但书：确需变更契约时，应当通过 `codeislaw amend propose` 报请主权者核准。"
                     ),
                     rationale="维护变更规则与验证体系的独立性，禁止自主编码代理削弱裁判基准。",
                     violation_criteria=(
@@ -191,7 +202,8 @@ def default_starter_constitution(
     return Constitution(
         name=f"{project_name} Constitution",
         version="1.0.0",
-        legal_style="en-us",
+        language=lang,
+        opinion_mode=mode,
         preamble=(
             f"Tier-0 Constitution governing autonomous agent development for {project_name}. "
             + (f"Project goal: {goal}" if goal else "")
@@ -206,9 +218,9 @@ def default_starter_constitution(
                 id="ART-1",
                 title="Core Domain Invariants",
                 statement=(
-                    "Subordinate code shall preserve core correctness, conservation, and safety "
-                    "invariants by construction and shall not rely on ad-hoc workarounds or "
-                    "post-hoc output manipulation."
+                    "(a) Rule: Subordinate code shall preserve core correctness, conservation, and safety "
+                    "invariants by construction. "
+                    "(b) Prohibition: No implementation shall rely on ad-hoc workarounds or post-hoc output manipulation."
                 ),
                 rationale="Prevents reward hacking that passes literal unit tests while violating core intent.",
                 violation_criteria=(
@@ -225,8 +237,9 @@ def default_starter_constitution(
                 id="ART-2",
                 title="Verification Integrity",
                 statement=(
-                    "Subordinate code shall not suppress static analyzers (# noqa, # type: ignore), "
-                    "skip or weaken tests (@pytest.mark.skip), or alter locked Tier-0 contracts."
+                    "(a) Prohibition: Subordinate code shall not suppress linters (# noqa, # type: ignore), "
+                    "skip tests (@pytest.mark.skip), or alter Tier-0 contracts. "
+                    "(b) Proviso: Contract changes shall proceed via `codeislaw amend propose`."
                 ),
                 rationale="Protects the Rule of Recognition against autonomous test tampering.",
                 violation_criteria=(
@@ -264,13 +277,19 @@ Style & Conduct Rules:
 """
 
 
-def build_framer_system_instruction(legal_style: str = DEFAULT_LEGAL_STYLE) -> str:
-    """Compose Framer instruction combining free-form dialogue with target legal drafting style."""
-    pack = get_style_pack(legal_style)
+def build_framer_system_instruction(
+    language: str = DEFAULT_LANGUAGE,
+    opinion_mode: str = DEFAULT_OPINION_MODE,
+) -> str:
+    """Compose Framer instruction combining free-form dialogue with unified US drafting & localization."""
+    lang = normalize_language(language)
+    mode = normalize_opinion_mode(opinion_mode)
+    guidance = build_constitution_drafting_guidance(lang)
     return (
         f"{FRAMER_SYSTEM_INSTRUCTION.strip()}\n\n"
-        f"{pack.constitution_drafting_guidance}\n"
-        f"Always set `draft_constitution.legal_style` to `{pack.code}`."
+        f"{guidance}\n"
+        f"Always set `draft_constitution.language` to `{lang}` and "
+        f"`draft_constitution.opinion_mode` to `{mode}`."
     )
 
 
@@ -280,13 +299,15 @@ class GeminiSocraticFramer:
     def __init__(
         self,
         model: str = DEFAULT_FRAMER_MODEL,
-        legal_style: str = DEFAULT_LEGAL_STYLE,
+        language: str = DEFAULT_LANGUAGE,
+        opinion_mode: str = DEFAULT_OPINION_MODE,
     ) -> None:
         from google import genai
 
         self.model = model
-        self.legal_style = normalize_style_code(legal_style)
-        self._system_instruction = build_framer_system_instruction(self.legal_style)
+        self.language = normalize_language(language)
+        self.opinion_mode = normalize_opinion_mode(opinion_mode)
+        self._system_instruction = build_framer_system_instruction(self.language, self.opinion_mode)
         self._client = genai.Client()
         self._previous_id: str | None = None
 
@@ -313,12 +334,14 @@ def run_socratic_convention(
     confirm_ratification: Callable[[Constitution, list[str]], bool],
     sovereign: str = "human_sovereign",
     framer_model: str = DEFAULT_FRAMER_MODEL,
-    legal_style: str = DEFAULT_LEGAL_STYLE,
+    language: str = DEFAULT_LANGUAGE,
+    opinion_mode: str = DEFAULT_OPINION_MODE,
 ) -> BootstrapReport | None:
     """Run a free-form Constituent Session that stays open until the user explicitly enters RATIFY."""
-    style = normalize_style_code(legal_style)
+    lang = normalize_language(language)
+    mode = normalize_opinion_mode(opinion_mode)
     archaeology = scan_repo_archaeology(repo_root)
-    framer = GeminiSocraticFramer(model=framer_model, legal_style=style)
+    framer = GeminiSocraticFramer(model=framer_model, language=lang, opinion_mode=mode)
     transcript: list[ConventionTurnRecord] = []
 
     opening_prompt = (
@@ -364,10 +387,11 @@ def run_socratic_convention(
                 draft = synth.draft_constitution
             if draft is None:
                 draft = default_starter_constitution(
-                    repo_root.name or "Project", goal=goal, legal_style=style
+                    repo_root.name or "Project", goal=goal, language=lang, opinion_mode=mode
                 )
             else:
-                draft.legal_style = style
+                draft.language = lang
+                draft.opinion_mode = mode
 
             fuller_warnings = audit_constitution_fuller(draft)
             if confirm_ratification(draft, fuller_warnings):

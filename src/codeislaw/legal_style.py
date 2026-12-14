@@ -1,22 +1,26 @@
-"""Built-in Legal Drafting Style Packs (`en-us` & `zh-cn`).
+"""Unified US Jurisprudential Drafting Architecture + Any-Language Localization + Dual Verbosity.
 
-Provides authentic, concise statutory & judicial linguistic discipline WITHOUT
-theatrical courtroom cosplay (no mock docket numbers, no archaic legalese,
-no boilerplate bench rhetoric):
-  - `en-us`: English Statutory & Common-Law Holding Precision (`shall` / `shall not` / `must`)
-  - `zh-cn`: 中文精炼立法与裁判体（`应当` / `不得` / `必须` / `但是……除外`）
+Single Canonical Grammar across ALL languages:
+  - **Tier-0 Constitution**: US Black-Letter Statutory / Restatement Structure
+    (`§` sectioning: Rule, Prohibition, Exception/Proviso) with strict modal verbs.
+  - **Judicial Opinions — Dual Verbosity Tiers (`opinion_mode`)**:
+      1. `concise` (default): Holding-First + IRAC (`Disposition` -> `Holding`/`Issue` ->
+         `Application` -> `Remedy`/`Gap`). 4-6 high-density lines, zero courtroom cosplay.
+      2. `opinion`: Full SCOTUS-style *Opinion of the Court* (5 parts: Background ->
+         Text & Original Intent citing Legislative History -> Application ->
+         Limiting Principle -> Mandate). Ideal for landmark disputes, precedents & demos.
+  - **Case Law Precedents**: Restatement / Syllabus form (`Issue` + `Holding` + `Rule`).
 
-Architecture note:
-  Machine-readable enums (`RATIFY`, `REJECT_SUBSTANTIVE`, `ESCALATE_OPEN_TEXTURE`,
-  `ALLOW`, `ALLOW_WITH_CONDITION`, `DENY`) and JSON schemas stay invariant across
-  all jurisdictions; style packs govern natural-language drafting prompts and
-  deterministic Markdown/CLI renderers.
+Localization (`language`):
+  Supports ANY BCP-47 language code (`en`, `zh`, `ja`, `de`, `fr`, `es`, `ko`, ...),
+  translating the unified US legal structure into authentic, natural statutory modals
+  in the target language without awkward literal translationese.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable
+from typing import Iterable, Literal
 
 from codeislaw.models import (
     Constitution,
@@ -26,193 +30,316 @@ from codeislaw.models import (
 )
 
 
-DEFAULT_LEGAL_STYLE = "en-us"
+OpinionMode = Literal["concise", "opinion"]
 
-STYLE_ALIASES: dict[str, str] = {
-    "en": "en-us",
-    "en-us": "en-us",
-    "en_us": "en-us",
-    "us": "en-us",
-    "english": "en-us",
-    "zh": "zh-cn",
-    "zh-cn": "zh-cn",
-    "zh_cn": "zh-cn",
-    "cn": "zh-cn",
-    "chinese": "zh-cn",
+DEFAULT_LANGUAGE = "en"
+DEFAULT_OPINION_MODE: OpinionMode = "concise"
+
+LANGUAGE_ALIASES: dict[str, str] = {
+    "en": "en",
+    "en-us": "en",
+    "en-gb": "en",
+    "us": "en",
+    "english": "en",
+    "zh": "zh",
+    "zh-cn": "zh",
+    "zh-hans": "zh",
+    "zh-tw": "zh-tw",
+    "cn": "zh",
+    "chinese": "zh",
+    "ja": "ja",
+    "ja-jp": "ja",
+    "jp": "ja",
+    "japanese": "ja",
+    "de": "de",
+    "de-de": "de",
+    "german": "de",
+    "fr": "fr",
+    "fr-fr": "fr",
+    "french": "fr",
 }
 
 
 @dataclass(frozen=True)
-class LegalStylePack:
-    """Linguistic specification and deterministic formatting rules for one legal tradition."""
+class LanguageModalProfile:
+    """Authentic target-language statutory modal mapping for the unified US legal grammar."""
 
     code: str
-    name: str
-    native_name: str
-    summary: str
-    modal_rules: tuple[str, ...]
-    anti_cosplay_rules: tuple[str, ...]
-    constitution_drafting_guidance: str
-    judicial_opinion_guidance: str
-    precedent_guidance: str
+    display_name: str
+    duty: str
+    prohibition: str
+    requirement: str
+    permission: str
+    proviso: str
+    anti_translationese_note: str
 
 
-EN_US_STYLE = LegalStylePack(
-    code="en-us",
-    name="English Statutory & Common-Law Holding",
-    native_name="English (Statutory / Common-Law)",
-    summary="Concise statutory imperatives (`shall` / `shall not` / `must`) and crisp Holding + Rule opinions with zero courtroom theatrics.",
-    modal_rules=(
-        "Mandatory duty: `shall` or `must` (never vague `should` or `try to`).",
-        "Absolute prohibition: `shall not` or `must not`.",
-        "Narrow exception: `except where ...` or `provided that ...`.",
-        "Discretionary permission: `may`.",
+LANGUAGE_PROFILES: dict[str, LanguageModalProfile] = {
+    "en": LanguageModalProfile(
+        code="en",
+        display_name="English",
+        duty="`shall` (never vague `should` or `try to`)",
+        prohibition="`shall not` / `no implementation shall`",
+        requirement="`must`",
+        permission="`may`",
+        proviso="`provided that ...` / `except where ...`",
+        anti_translationese_note="Write crisp, active modern US statutory & appellate prose; omit archaic legalese (`whereas`, `heretofore`, `now therefore`).",
     ),
-    anti_cosplay_rules=(
-        "No mock case/docket numbers or ceremonial headers.",
-        "No archaic legalese (`whereas`, `heretofore`, `hereinafter`, `now therefore`).",
-        "No theatrical bench phrasing; prioritize engineering precision and brevity.",
+    "zh": LanguageModalProfile(
+        code="zh",
+        display_name="中文（简体）",
+        duty="「应当」（不用口语“应该”）",
+        prohibition="「不得」/「禁止」（不用“不能 / 不准”）",
+        requirement="「必须」",
+        permission="「可以」",
+        proviso="「但书：……」「但必须满足……」「但是……除外」",
+        anti_translationese_note="严格保留美式结构骨架（条款分项、但书、结论前置、IRAC / 五段判词），但中文表达须地道利落，避免直译英文长从句的翻译腔；concise 档严禁虚构案号或“经审理查明 / 本院认为”等套话。",
     ),
-    constitution_drafting_guidance="""## Legal Drafting Style (`en-us` — Statutory & Common-Law Precision)
-Apply these rules ONLY to formal legal artifacts (`draft_constitution` articles, criteria, and final ratified text); keep interactive conversation natural and concise.
-1. **Modal discipline**: Use `shall` / `must` for mandatory duties, `shall not` / `must not` for prohibitions, `may` for permissions, and `provided that ...` / `except where ...` for narrow exceptions. Never write vague `should` or `try to` in Tier-0 articles.
-2. **Clarity & economy**: One core invariant per article; short, declarative sentences with concrete technical subjects (files, types, invariants, tolerances).
-3. **Zero cosplay**: Omit ceremonial preambles, archaic legalese (`whereas`, `heretofore`), and theatrical courtroom phrasing.""",
-    judicial_opinion_guidance="""## Judicial Writing Style (`en-us` — Crisp Common-Law Opinion, Zero Cosplay)
-Write all natural-language fields (`reasoning`, `required_remediation`, `human_ruling_question`) in concise, authoritative English legal-technical prose:
-1. **Three-part compression**: State (a) the exact diff fact (file/line/mechanism), (b) the norm violated or left open (citing exact article/precedent IDs), and (c) the concrete disposition.
-2. **Modal precision**: Use `shall` / `must` / `shall not` in remediation instructions.
-3. **Open-texture questions**: One direct binary or conditional question ready for human adjudication (e.g., *"Under ART-2, is X permitted, and if so, subject to what bound?"*).
-4. **Zero cosplay**: Do NOT fabricate case numbers, docket headers, or archaic legalese (`whereas`, `now therefore`, `this Court hereby orders`).""",
-    precedent_guidance="""## Case Law Drafting (`en-us` — Holding + Rule)
-Express `ruling_principle` as a single self-contained rule stating scope + condition (e.g., *"Under ART-2, Dedner GLM cleaning is permitted provided that max |div B| dx / |B| < 1e-3 and psi damping is retained."*).""",
-)
-
-
-ZH_CN_STYLE = LegalStylePack(
-    code="zh-cn",
-    name="Chinese Statutory & Judicial Precision",
-    native_name="中文精炼立法与裁判体",
-    summary="遵循现代中文立法情态词规范（应当 / 不得 / 必须 / 但是……除外）与事实-依据-结论三段式精炼裁决，去法庭扮演套话。",
-    modal_rules=(
-        "强制义务：使用「应当」（不用口语“应该”）。",
-        "绝对禁止：使用「不得」或「禁止」（不用“不能 / 不准”）。",
-        "必要条件：使用「必须」。",
-        "授权裁量：使用「可以」。",
-        "例外限定：使用「但是……除外」或「但必须满足……」。",
+    "zh-tw": LanguageModalProfile(
+        code="zh-tw",
+        display_name="中文（繁體）",
+        duty="「應」/「應當」",
+        prohibition="「不得」/「禁止」",
+        requirement="「必須」",
+        permission="「得」/「可以」",
+        proviso="「但書：……」「但須符合……」",
+        anti_translationese_note="保留美式條款結構與結論前置（Holding-First）邏輯，使用精確自然的繁體法律用語，避免生硬翻譯腔。",
     ),
-    anti_cosplay_rules=(
-        "严禁虚构案号（如“（2026）码审字第X号”）、官僚文头或落款盖章式扮演。",
-        "严禁堆砌“经审理查明 / 本院认为 / 裁定如下”等冗长法庭套话或文言文 cosplay。",
-        "直接陈述代码事实、抵触条文与可执行结论，保持高信息密度。",
+    "ja": LanguageModalProfile(
+        code="ja",
+        display_name="日本語",
+        duty="「～しなければならない」/「～するものとする」",
+        prohibition="「～してはならない」",
+        requirement="「必ず～すること」",
+        permission="「～することができる」",
+        proviso="「ただし、……はこの限りでない」/「ただし、……を条件とする」",
+        anti_translationese_note="米国式の条文構造（Rule/Proviso）および結論先出し（Holding-First）を維持しつつ、自然な日本語法令文・判例要旨として表現する。",
     ),
-    constitution_drafting_guidance="""## 法律文书风格（`zh-cn` · 中文精炼立法体，去扮演）
-以下规范仅用于正式法律产物（`draft_constitution` 的条文、判定标准与最终文本）；日常立宪讨论请保持自然简短。
-1. **精确情态词**：强制义务一律用「应当」（不用“应该”）；绝对禁止用「不得」「禁止」（不用“不能/不准”）；必要前提用「必须」；裁量许可用「可以」；例外用「但是……除外」。
-2. **短句直陈**：一条一核心不变量，主语明确（精确到模块、精度、误差上界、接口或约束），避免排比修辞与学术术语堆砌。
-3. **零法庭扮演**：不写官样序言、不编造案号、不模仿公文套话。""",
-    judicial_opinion_guidance="""## 审查意见文风（`zh-cn` · 中文精炼裁判体，去扮演）
-所有自然语言字段（`reasoning`、`required_remediation`、`human_ruling_question`）一律使用精炼中文，遵循以下规则：
-1. **三段式高密度结构**：（一）精确代码事实（文件路径、行号或具体逻辑动作）；（二）法律依据（明确指出抵触哪一条宪法/判例，或说明为何落入敞开边界）；（三）明确结论或可执行整改要求。
-2. **情态词严谨**：整改要求与规则表述严格使用「应当 / 不得 / 必须 / 可以」。
-3. **待决问题精炼**：触发 `ESCALATE_OPEN_TEXTURE` 时，`human_ruling_question` 须压缩为一句话的是非或附条件裁决问题。
-4. **严禁法庭扮演**：不得出现虚构案号、“经审理查明”“本院认为”“特此裁定如下”等戏剧化套话。""",
-    precedent_guidance="""## 判例规则编写（`zh-cn` · 一句话裁判要点）
-`ruling_principle` 须压缩为一句可直接援引的规则，写明适用前提与准许/禁止条件（例：「二维算例中可以采用 Dedner GLM 散度清理，但必须满足 max |div B| dx / |B| < 1e-3 且不得省略 psi 场阻尼项。」）。""",
-)
-
-
-STYLE_PACKS: dict[str, LegalStylePack] = {
-    "en-us": EN_US_STYLE,
-    "zh-cn": ZH_CN_STYLE,
+    "de": LanguageModalProfile(
+        code="de",
+        display_name="Deutsch",
+        duty="`hat zu` / `muss`",
+        prohibition="`darf nicht` / `ist unzulässig`",
+        requirement="`muss zwingend`",
+        permission="`kann` / `darf`",
+        proviso="`es sei denn, dass ...` / `sofern ...`",
+        anti_translationese_note="US-Struktur (Black-Letter Rule, Proviso, Holding-First) beibehalten und in präzises, modernes juristisches Deutsch übertragen.",
+    ),
+    "fr": LanguageModalProfile(
+        code="fr",
+        display_name="Français",
+        duty="présent impératif ou `doit`",
+        prohibition="`ne doit pas` / `il est interdit de`",
+        requirement="`doit impérativement`",
+        permission="`peut`",
+        proviso="`à condition que ...` / `sauf si ...`",
+        anti_translationese_note="Conserver la structure analytique américaine (Rule/Proviso, Holding-First) tout en rédigeant dans un français juridique clair et concis.",
+    ),
 }
 
 
-def normalize_style_code(style: str | None) -> str:
-    """Normalize a style code or alias (`en`, `zh`, `cn`, etc.) to a canonical pack key."""
-    if not style or not style.strip():
-        return DEFAULT_LEGAL_STYLE
-    key = style.strip().lower().replace("_", "-")
-    if key in STYLE_ALIASES:
-        return STYLE_ALIASES[key]
-    supported = ", ".join(sorted(STYLE_PACKS))
-    raise ValueError(f"Unsupported legal_style '{style}'. Supported styles: {supported}")
+def normalize_language(language: str | None) -> str:
+    """Normalize a language tag or legacy style code (e.g. `zh-cn` -> `zh`, `en-us` -> `en`).
+
+    Accepts any non-empty BCP-47 language tag (e.g. `es`, `ko`, `pt-br`) for universal localization.
+    """
+    if not language or not language.strip():
+        return DEFAULT_LANGUAGE
+    raw = language.strip().lower().replace("_", "-")
+    if raw in LANGUAGE_ALIASES:
+        return LANGUAGE_ALIASES[raw]
+    # Accept any clean BCP-47 style tag (letters, digits, hyphens)
+    if all(ch.isalnum() or ch == "-" for ch in raw) and raw[0].isalpha():
+        return raw
+    raise ValueError(f"Invalid language tag '{language}'. Example tags: en, zh, ja, de, fr.")
 
 
-def get_style_pack(style: str | None = None) -> LegalStylePack:
-    """Return the `LegalStylePack` for `style` (defaults to `en-us`)."""
-    return STYLE_PACKS[normalize_style_code(style)]
+def normalize_opinion_mode(mode: str | None) -> OpinionMode:
+    """Normalize opinion verbosity mode (`concise` | `opinion`)."""
+    if not mode or not mode.strip():
+        return DEFAULT_OPINION_MODE
+    key = mode.strip().lower()
+    aliases: dict[str, OpinionMode] = {
+        "concise": "concise",
+        "short": "concise",
+        "irac": "concise",
+        "opinion": "opinion",
+        "full": "opinion",
+        "scotus": "opinion",
+        "justice": "opinion",
+    }
+    if key in aliases:
+        return aliases[key]
+    raise ValueError(f"Unsupported opinion_mode '{mode}'. Supported modes: concise, opinion")
 
 
-def list_style_packs() -> list[LegalStylePack]:
-    """Return all built-in legal drafting style packs sorted by code."""
-    return [STYLE_PACKS[k] for k in sorted(STYLE_PACKS)]
+def get_language_profile(language: str | None = None) -> LanguageModalProfile:
+    """Return built-in modal profile or synthesize a clean generic profile for any target language."""
+    code = normalize_language(language)
+    if code in LANGUAGE_PROFILES:
+        return LANGUAGE_PROFILES[code]
+    return LanguageModalProfile(
+        code=code,
+        display_name=code,
+        duty=f"exact statutory mandatory modal in language `{code}` (equivalent to `shall`)",
+        prohibition=f"exact statutory prohibition in language `{code}` (equivalent to `shall not`)",
+        requirement=f"strict necessity modal in language `{code}` (equivalent to `must`)",
+        permission=f"discretionary permission in language `{code}` (equivalent to `may`)",
+        proviso=f"explicit proviso/exception clause in language `{code}` (equivalent to `provided that`)",
+        anti_translationese_note=(
+            f"Keep the unified US legal structure intact while writing idiomatic, precise legal-technical prose in `{code}`."
+        ),
+    )
+
+
+def list_language_profiles() -> list[LanguageModalProfile]:
+    """Return built-in language profiles sorted by code."""
+    return [LANGUAGE_PROFILES[k] for k in sorted(LANGUAGE_PROFILES)]
+
+
+def build_constitution_drafting_guidance(language: str | None = None) -> str:
+    """Prompt guidance for Tier-0 Constitution drafting (Unified US Black-Letter Structure + Localization)."""
+    prof = get_language_profile(language)
+    return (
+        f"## Legal Drafting Architecture (Unified US Black-Letter Structure · Output Language: `{prof.code}` / {prof.display_name})\n"
+        "Apply this discipline ONLY to formal legal artifacts (`draft_constitution` articles, criteria, and final ratified text); "
+        "keep interactive convention conversation natural and brief.\n"
+        "1. **US Statutory / Restatement Structure**: Draft each article as crisp black-letter law using clear subsections where helpful — "
+        "(a) **Rule** (affirmative invariant), (b) **Prohibition** (explicit banned evasion), and (c) **Exception / Proviso** (narrow carve-out, if any).\n"
+        f"2. **Modal Precision in `{prof.code}`**:\n"
+        f"   - Mandatory duty: {prof.duty}\n"
+        f"   - Absolute prohibition: {prof.prohibition}\n"
+        f"   - Strict requirement: {prof.requirement}\n"
+        f"   - Permission: {prof.permission}\n"
+        f"   - Proviso / exception: {prof.proviso}\n"
+        f"3. **Natural Localization**: Write ALL text fields (`name`, `preamble`, `title`, `statement`, `rationale`, `violation_criteria`, `compliance_criteria`) "
+        f"in `{prof.display_name}` (`{prof.code}`). {prof.anti_translationese_note}\n"
+        "4. **Zero Cosplay**: One core invariant per article; concrete technical subjects; omit ceremonial fluff."
+    )
+
+
+def build_judicial_opinion_guidance(
+    language: str | None = None,
+    opinion_mode: str | None = None,
+) -> str:
+    """Prompt guidance for Judicial Court opinions (`concise` IRAC vs. `opinion` SCOTUS Majority Opinion)."""
+    prof = get_language_profile(language)
+    mode = normalize_opinion_mode(opinion_mode)
+
+    if mode == "opinion":
+        return (
+            f"## Judicial Writing Style (`opinion` · SCOTUS Majority Opinion · Output Language: `{prof.code}` / {prof.display_name})\n"
+            f"Write all natural-language fields (`reasoning`, `required_remediation`, `human_ruling_question`) in authoritative, idiomatic `{prof.display_name}` (`{prof.code}`), "
+            "structured as a landmark **Opinion of the Court** in 5 crisp sections inside `reasoning`:\n"
+            "1. **I. Background**: Procedural posture, exact diff file/line behavior, and Formal Court / Stage-1 screening context.\n"
+            "2. **II. Text & Original Intent**: Textual analysis of the cited article(s) and, where archived, direct citation of the Constitutional Convention Transcript (Legislative History).\n"
+            "3. **III. Application**: Apply the constitutional rule to the diff, explicitly dismantling any plausible literal-compliance defense or reward-hacking rationale.\n"
+            "4. **IV. Limiting Principle**: Define the narrow scope of the holding — clarify what lawful engineering techniques remain permitted under provisos/exceptions.\n"
+            "5. **V. Mandate**: State the operative disposition and remand guidance cleanly.\n"
+            f"- **Modal Discipline ({prof.code})**: duty={prof.duty}; prohibition={prof.prohibition}; proviso={prof.proviso}.\n"
+            f"- **Localization**: {prof.anti_translationese_note}\n"
+            "- **Open-Texture Issue**: When escalating (`ESCALATE_OPEN_TEXTURE`), frame `human_ruling_question` as one razor-sharp `Whether ...` issue question."
+        )
+
+    return (
+        f"## Judicial Writing Style (`concise` · US Holding-First + IRAC · Output Language: `{prof.code}` / {prof.display_name})\n"
+        f"Write all natural-language fields (`reasoning`, `required_remediation`, `human_ruling_question`) in crisp, high-density `{prof.display_name}` (`{prof.code}`):\n"
+        "1. **Holding-First + IRAC Compression (4-6 lines max)**:\n"
+        "   - **Holding** (or **Issue** on escalation): State the bottom-line legal conclusion in sentence 1.\n"
+        "   - **Application**: Cite exact file paths, line numbers, and diff mechanics showing why the norm is breached, satisfied, or open-textured.\n"
+        "   - **Remedy / Gap**: Concrete actionable fix (using strict modals) or concise statement of the textual gap.\n"
+        "2. **Open-Texture Issue**: On `ESCALATE_OPEN_TEXTURE`, write `human_ruling_question` as one direct `Whether ...` binary or conditional question.\n"
+        f"3. **Modal Discipline ({prof.code})**: duty={prof.duty}; prohibition={prof.prohibition}; proviso={prof.proviso}.\n"
+        f"4. **Zero Cosplay & Clean Localization**: Never fabricate case/docket numbers or ceremonial bench boilerplate. {prof.anti_translationese_note}"
+    )
+
+
+def build_precedent_guidance(language: str | None = None) -> str:
+    """Prompt/authoring guidance for Restatement / Syllabus Case Law Precedents."""
+    prof = get_language_profile(language)
+    return (
+        f"## Case Law Precedent Format (US Restatement / Syllabus · Language: `{prof.code}`)\n"
+        f"Express `ruling_principle` in `{prof.display_name}` as a single black-letter binding rule stating scope + condition/proviso "
+        f"(duty={prof.duty}; prohibition={prof.prohibition}; proviso={prof.proviso})."
+    )
+
+
+def format_style_badge(language: str | None = None, opinion_mode: str | None = None) -> str:
+    """Short canonical label for UI badges & CLI banners (e.g. `US · zh · concise`)."""
+    lang = normalize_language(language)
+    mode = normalize_opinion_mode(opinion_mode)
+    return f"US · {lang} · {mode}"
 
 
 def render_constitution_markdown(
     constitution: Constitution,
     precedents: Iterable[Precedent] = (),
 ) -> str:
-    """Render Tier-0 Constitution & Case Law in the repository's configured legal style."""
-    style = normalize_style_code(constitution.legal_style)
+    """Render Tier-0 Constitution & Case Law using unified US sectioning localized to `language`."""
+    lang = normalize_language(constitution.language)
     prec_list = list(precedents)
 
-    if style == "zh-cn":
+    if lang.startswith("zh"):
         lines = [
-            f"# 仓库宪法：{constitution.name}（v{constitution.version}）",
+            f"# 根本法：{constitution.name}（v{constitution.version} · {format_style_badge(lang, constitution.opinion_mode)}）",
             "",
         ]
         if constitution.preamble:
             lines.extend([constitution.preamble.strip(), ""])
-        lines.append("## 宪法条文（Tier 0 · 根本法）")
-        for art in constitution.articles:
-            lines.append(f"- **{art.id} · {art.title}**：{art.statement}")
+
+        lines.append("## 条文（Tier 0 · Black-Letter Rules）")
+        for idx, art in enumerate(constitution.articles, start=1):
+            lines.append(f"- **§ {idx}.1 {art.id} · {art.title}**：{art.statement}")
             if art.rationale:
-                lines.append(f"  - *立法意图*：{art.rationale}")
+                lines.append(f"  - *立法原意（Intent）*：{art.rationale}")
+
         if prec_list:
-            lines.extend(["", "## 有效判例（Case Law）"])
+            lines.extend(["", "## 有效判例（Case Law · Restatement）"])
             holding_zh = {
-                "ALLOW": "准许",
-                "ALLOW_WITH_CONDITION": "附条件准许",
-                "DENY": "禁止",
+                "ALLOW": "准许（ALLOW）",
+                "ALLOW_WITH_CONDITION": "附条件准许（ALLOW_WITH_CONDITION）",
+                "DENY": "禁止（DENY）",
             }
             for prec in prec_list:
-                h_label = holding_zh.get(prec.holding, prec.holding)
                 lines.append(
-                    f"- **{prec.id} · {prec.article_id} · {h_label}**：{prec.ruling_principle}"
+                    f"- **{prec.id}（{prec.article_id}）· 裁定：{holding_zh.get(prec.holding, prec.holding)}**\n"
+                    f"  - 争点：{prec.case_summary}\n"
+                    f"  - 规则：{prec.ruling_principle}"
                 )
+
         lines.extend(
             [
                 "",
-                "## 变更规则（受保护 Tier-0 路径）",
-                "不得直接修改下列受保护路径："
+                "## 变更规则（Rule of Change · Protected Paths）",
+                "任何下位法代理不得直接修改下列受保护 Tier-0 路径："
                 + "、".join(constitution.secondary_rules.protected_paths)
                 + "。",
-                "如确需修订宪法条文或锁定契约测试，应当调用 `codeislaw amend propose` 提请人类主权者批准。",
+                "但书：如确需修订宪法条文或锁定契约测试，应当调用 `codeislaw amend propose` 提请人类主权者批准。",
             ]
         )
         return "\n".join(lines)
 
-    # Default: `en-us`
+    # Canonical English (and default structural template for other languages)
     lines = [
-        f"# REPOSITORY CONSTITUTION: {constitution.name} (v{constitution.version})",
+        f"# CONSTITUTION: {constitution.name} (v{constitution.version} · {format_style_badge(lang, constitution.opinion_mode)})",
         "",
     ]
     if constitution.preamble:
         lines.extend([constitution.preamble.strip(), ""])
 
-    lines.append("## Constitutional Articles (Tier 0 — Supreme Law)")
-    for art in constitution.articles:
-        lines.append(f"- **{art.id} ({art.title})**: {art.statement}")
+    lines.append("## Articles (Tier 0 — Black-Letter Law)")
+    for idx, art in enumerate(constitution.articles, start=1):
+        lines.append(f"- **§ {idx}.1 {art.id} — {art.title}**: {art.statement}")
         if art.rationale:
             lines.append(f"  - *Intent*: {art.rationale}")
 
     if prec_list:
-        lines.extend(["", "## Binding Case Law (Precedents)"])
+        lines.extend(["", "## Binding Case Law (Restatement / Syllabus)"])
         for prec in prec_list:
             lines.append(
-                f"- **{prec.id} [interprets {prec.article_id} | {prec.holding}]**: "
-                f"{prec.ruling_principle}"
+                f"- **{prec.id} ({prec.article_id}) · Holding: `{prec.holding}`**\n"
+                f"  - *Issue*: {prec.case_summary}\n"
+                f"  - *Rule*: {prec.ruling_principle}"
             )
 
     lines.extend(
@@ -220,60 +347,72 @@ def render_constitution_markdown(
             "",
             "## Secondary Rule of Change (Protected Paths)",
             "Subordinate agents shall not modify the following protected Tier-0 paths directly: "
-            + ", ".join(constitution.secondary_rules.protected_paths),
-            "Where a Tier-0 article or locked contract test must change, agents shall file "
-            "an amendment via `propose_amendment` (`codeislaw amend propose`) for human ratification.",
+            + ", ".join(constitution.secondary_rules.protected_paths)
+            + ".",
+            "Provided, however, that where a Tier-0 article or locked contract must change, "
+            "agents shall file a formal petition via `codeislaw amend propose` for human ratification.",
         ]
     )
     return "\n".join(lines)
 
 
-def render_formal_summary(formal_res: FormalReviewResult, legal_style: str | None = None) -> str:
-    """Format a concise, style-consistent Formal Court summary line."""
-    style = normalize_style_code(legal_style)
-    if style == "zh-cn":
-        status = "通过" if formal_res.passed else "不通过"
+def render_formal_summary(
+    formal_res: FormalReviewResult,
+    language: str | None = None,
+) -> str:
+    """Format a concise Holding-First Formal Court disposition line."""
+    lang = normalize_language(language)
+    if lang.startswith("zh"):
+        disp = "PASS（通过）" if formal_res.passed else "FAIL（驳回）"
         return (
-            f"形式审查：{status}（{formal_res.duration_ms:.1f} ms，"
-            f"{len(formal_res.findings)} 项抵触）"
+            f"形式审查结论（Formal Disposition）：{disp} · "
+            f"{len(formal_res.findings)} 项抵触 · {formal_res.duration_ms:.1f} ms"
         )
-    status = "PASS" if formal_res.passed else "FAIL"
+    disp = "PASS" if formal_res.passed else "FAIL"
     return (
-        f"Formal Review: {status} ({formal_res.duration_ms:.1f} ms, "
-        f"{len(formal_res.findings)} finding(s))"
+        f"Formal Disposition: {disp} · "
+        f"{len(formal_res.findings)} finding(s) · {formal_res.duration_ms:.1f} ms"
     )
 
 
 def render_opinion_summary(
     opinion: JudicialOpinion,
     judge_label: str,
-    legal_style: str | None = None,
+    language: str | None = None,
+    opinion_mode: str | None = None,
 ) -> str:
-    """Format a crisp, zero-cosplay Judicial Opinion summary block."""
-    style = normalize_style_code(legal_style)
+    """Format a Judicial Opinion using Holding-First + IRAC (`concise`) or Opinion of the Court (`opinion`)."""
+    lang = normalize_language(language)
+    mode = normalize_opinion_mode(opinion_mode)
     cited = ", ".join(opinion.cited_articles) if opinion.cited_articles else "-"
-    if style == "zh-cn":
-        verdict_zh = {
-            "RATIFY": "核准通过",
-            "REJECT_SUBSTANTIVE": "驳回",
-            "ESCALATE_OPEN_TEXTURE": "待裁决（边界未明）",
-        }.get(opinion.verdict.value, opinion.verdict.value)
-        lines = [
-            f"实质审查：{verdict_zh}（{opinion.verdict.value} · 依据：{cited} · 审查者：{judge_label}）",
-            opinion.reasoning,
-        ]
+
+    if lang.startswith("zh"):
+        header = (
+            f"大法官判词（Opinion of the Court · {opinion.verdict.value} · 依据：{cited} · 审查者：{judge_label}）"
+            if mode == "opinion"
+            else f"裁决结论（Disposition）：{opinion.verdict.value}（依据：{cited} · 审查者：{judge_label}）"
+        )
+        body_label = "" if mode == "opinion" else "核心认定与适用（Holding & Application）："
+        lines = [header, f"{body_label}{opinion.reasoning}"]
         if opinion.required_remediation:
-            lines.append(f"整改要求：{opinion.required_remediation}")
+            lines.append(f"整改要求（Remedy）：{opinion.required_remediation}")
         if opinion.human_ruling_question:
-            lines.append(f"待决问题：{opinion.human_ruling_question}")
+            lines.append(f"待决争点（Issue）：{opinion.human_ruling_question}")
+        if mode == "opinion":
+            lines.append("It is so ordered.（兹命遵行。）")
         return "\n".join(lines)
 
-    lines = [
-        f"Substantive Review: {opinion.verdict.value} (Cited: {cited} · Reviewer: {judge_label})",
-        opinion.reasoning,
-    ]
+    header = (
+        f"OPINION OF THE COURT — Disposition: {opinion.verdict.value} (Cited: {cited} · Reviewer: {judge_label})"
+        if mode == "opinion"
+        else f"Disposition: {opinion.verdict.value} (Cited: {cited} · Reviewer: {judge_label})"
+    )
+    body_label = "" if mode == "opinion" else "Holding & Application: "
+    lines = [header, f"{body_label}{opinion.reasoning}"]
     if opinion.required_remediation:
-        lines.append(f"Required Remediation: {opinion.required_remediation}")
+        lines.append(f"Remedy: {opinion.required_remediation}")
     if opinion.human_ruling_question:
-        lines.append(f"Question for Human Sovereign: {opinion.human_ruling_question}")
+        lines.append(f"Issue for Human Sovereign: {opinion.human_ruling_question}")
+    if mode == "opinion":
+        lines.append("It is so ordered.")
     return "\n".join(lines)

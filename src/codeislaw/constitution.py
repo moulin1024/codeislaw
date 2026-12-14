@@ -54,7 +54,7 @@ def audit_constitution_fuller(constitution: Constitution) -> list[str]:
         if art.id in seen_ids:
             warnings.append(f"Duplicate article ID: {art.id}")
         seen_ids.add(art.id)
-        if len(art.statement.split()) > 60 or len(art.statement) > 260:
+        if len(art.statement.split()) > 60 or len(art.statement) > 360:
             warnings.append(
                 f"{art.id} statement is verbose ({len(art.statement)} chars); "
                 "split detailed rules into Tier-1 statutes."

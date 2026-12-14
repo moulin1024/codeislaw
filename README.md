@@ -30,16 +30,16 @@ pip install -e .
 
 ```bash
 # Free-form convention powered by Gemini (stays open until you type RATIFY)
-codeislaw convene --repo /path/to/project --style zh-cn --goal "Port legacy Fortran solver to JAX"
+codeislaw convene --repo /path/to/project --lang zh --opinion-mode concise --goal "Port legacy Fortran solver to JAX"
 
-# Or bootstrap 5-layer Constitutional Infra directly with built-in legal drafting style (`en-us` | `zh-cn`)
-codeislaw init /path/to/project --style zh-cn --sovereign moulin1024
+# Or bootstrap 5-layer Constitutional Infra directly (Unified US Black-Letter Structure + any language)
+codeislaw init /path/to/project --lang zh --opinion-mode concise --sovereign moulin1024
 codeislaw init /path/to/project --from-yaml constitution.yaml --sovereign moulin1024
 
-# Inspect built-in zero-cosplay legal drafting guides (Chinese & English)
+# Inspect unified US legal drafting grammar, language modal mappings & concise/opinion modes
 codeislaw style list
-codeislaw style show zh-cn
-codeislaw style show en-us
+codeislaw style show --lang zh --opinion-mode concise
+codeislaw style show --lang zh --opinion-mode opinion
 
 # Bootstrap BOTH Antigravity (.agents/) and OpenCode (.opencode/) together
 codeislaw init /path/to/project --with-opencode --judge-model google/gemini-4-carbon
@@ -58,7 +58,8 @@ codeislaw bill list --repo /path/to/project
 # Verify seal (local SHA-256 + immutable Git tag tree) & Formal / Judicial Courts
 codeislaw verify-seal --repo /path/to/project
 codeislaw review --repo /path/to/project --formal-only         # Zero-LLM Seal + AST + contracts
-codeislaw review --repo /path/to/project --backend gemini      # + gemini-decision-1 & isolated Judge
+codeislaw review --repo /path/to/project --backend gemini      # + gemini-decision-1 & isolated Judge (concise IRAC)
+codeislaw review --repo /path/to/project --backend gemini --opinion-mode opinion  # Full 5-part SCOTUS Opinion of the Court
 codeislaw audit --repo /path/to/project                        # Lon Fuller Internal Morality audit
 
 # Ratify a passing bill into main with Constitutional Trailers + `refs/notes/codeislaw` docket note

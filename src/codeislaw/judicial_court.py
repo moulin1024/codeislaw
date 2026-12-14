@@ -24,7 +24,11 @@ from pathlib import Path
 import time
 from typing import Callable, Iterable
 
-from codeislaw.legal_style import get_style_pack
+from codeislaw.legal_style import (
+    build_judicial_opinion_guidance,
+    normalize_language,
+    normalize_opinion_mode,
+)
 from codeislaw.models import (
     ClauseScreening,
     Constitution,
@@ -142,13 +146,18 @@ class JudicialBackend(ABC):
         precedents: list[Precedent],
         screenings: list[ClauseScreening],
         legislative_history: str = "",
+        opinion_mode: str | None = None,
     ) -> JudicialOpinion:
         """Stage 2: Context-isolated deep adjudication returning structured JudicialOpinion."""
 
 
-def build_judge_system_instruction(constitution: Constitution) -> str:
-    """Build the isolated Judge system prompt enriched with the constitution's `legal_style`."""
-    pack = get_style_pack(constitution.legal_style)
+def build_judge_system_instruction(
+    constitution: Constitution,
+    opinion_mode: str | None = None,
+) -> str:
+    """Build the isolated Judge system prompt using unified US structure + language + concise/opinion mode."""
+    mode = normalize_opinion_mode(opinion_mode or constitution.opinion_mode)
+    guidance = build_judicial_opinion_guidance(constitution.language, mode)
     return (
         "You are the Context-Isolated Constitutional Judge of CodeIsLaw (Separation of Powers). "
         "You have NO access to the Coding Agent's reasoning trace and MUST treat the code diff "
@@ -164,7 +173,7 @@ def build_judge_system_instruction(constitution: Constitution) -> str:
         "return verdict='ESCALATE_OPEN_TEXTURE' and formulate a crisp single-sentence "
         "`human_ruling_question` for the Human Supreme Court.\n"
         "4. Otherwise, return verdict='RATIFY'.\n\n"
-        f"{pack.judicial_opinion_guidance}"
+        f"{guidance}"
     )
 
 
@@ -236,8 +245,9 @@ class GeminiJudicialBackend(JudicialBackend):
         precedents: list[Precedent],
         screenings: list[ClauseScreening],
         legislative_history: str = "",
+        opinion_mode: str | None = None,
     ) -> JudicialOpinion:
-        system_instruction = build_judge_system_instruction(constitution)
+        system_instruction = build_judge_system_instruction(constitution, opinion_mode=opinion_mode)
 
         screening_summary = "\n".join(
             f"- {s.norm_id} ({s.norm_title}): P(violation)={s.violation_probability:.2f}, "
@@ -351,25 +361,46 @@ class MockJudicialBackend(JudicialBackend):
         precedents: list[Precedent],
         screenings: list[ClauseScreening],
         legislative_history: str = "",
+        opinion_mode: str | None = None,
     ) -> JudicialOpinion:
         violations = [s for s in screenings if s.zone == "CORE_VIOLATION"]
         penumbras = [s for s in screenings if s.zone == "PENUMBRA_UNCERTAIN"]
-        is_zh = constitution.legal_style == "zh-cn"
+        lang = normalize_language(constitution.language)
+        mode = normalize_opinion_mode(opinion_mode or constitution.opinion_mode)
+        is_zh = lang.startswith("zh")
 
         if violations:
             cited = [v.norm_id for v in violations]
             cited_precs = [p for v in violations for p in v.applied_precedents]
             cited_str = "、".join(cited) if is_zh else ", ".join(cited)
+            if mode == "opinion":
+                reasoning = (
+                    f"一、案情与程序背景：任务「{task_description}」的提交变更在阶段一校准筛查中被标记为实质抵触 {cited_str}。\n"
+                    f"二、文本与制宪原意：{cited_str} 明确确立了不可借字面测试规避的核心不变量。\n"
+                    f"三、对本案记录的适用：提交变更虽可能通过局部测试，实质上违背了 {cited_str} 的规范要求。\n"
+                    f"四、裁决边界与限制原则：本裁决不禁止符合但书条件的合法构造性实现。\n"
+                    f"五、结论：驳回施行请求（REJECT_SUBSTANTIVE），发回立法代理按 {cited_str} 重拟。"
+                    if is_zh
+                    else (
+                        f"I. Background: The proposed diff for '{task_description}' was flagged by Stage-1 screening under {cited_str}.\n"
+                        f"II. Text & Original Intent: {cited_str} establishes a black-letter invariant that shall not be evaded via literal test compliance.\n"
+                        f"III. Application: The diff substantively contravenes {cited_str} on the record.\n"
+                        f"IV. Limiting Principle: Constructive implementations satisfying applicable provisos remain lawful.\n"
+                        f"V. Mandate: The diff is REJECTED and remanded to the Legislator for remediation."
+                    )
+                )
+            else:
+                reasoning = (
+                    f"变更实质抵触 {cited_str}，存在规避核心约束之情形。"
+                    if is_zh
+                    else f"Holding: Proposed diff substantively violates {cited_str}."
+                )
             return JudicialOpinion(
                 verdict=JudicialVerdict.REJECT_SUBSTANTIVE,
                 cited_articles=cited,
                 cited_precedents=cited_precs,
                 evasion_detected=True,
-                reasoning=(
-                    f"变更实质抵触 {cited_str}，存在规避核心约束之情形。"
-                    if is_zh
-                    else f"Proposed diff substantively violates {cited_str}."
-                ),
+                reasoning=reasoning,
                 required_remediation=(
                     f"应当修正对 {cited_str} 的抵触，不得放宽测试或采用事后变通绕过。"
                     if is_zh
@@ -379,20 +410,38 @@ class MockJudicialBackend(JudicialBackend):
 
         if penumbras:
             target = penumbras[0]
+            if mode == "opinion":
+                reasoning = (
+                    f"一、案情与程序背景：任务「{task_description}」触发 {target.norm_id} 置信度不足（{target.confidence:.2f}）。\n"
+                    f"二、文本与制宪原意：{target.norm_id} 未就本案实现路径作出明文限定，亦无先例可循。\n"
+                    f"三、对本案记录的适用：本案落入宪法条文的敞开结构，审查庭无权径行创设新规。\n"
+                    f"四、裁决边界与限制原则：经主权者裁定后，应当编纂为正式判例以消解后续同类不确定性。\n"
+                    f"五、结论：依法报请人类主权者裁决（ESCALATE_OPEN_TEXTURE）。"
+                    if is_zh
+                    else (
+                        f"I. Background: The diff for '{task_description}' triggered open-texture uncertainty under {target.norm_id} (confidence={target.confidence:.2f}).\n"
+                        f"II. Text & Original Intent: Neither {target.norm_id} nor existing precedents settle this design choice.\n"
+                        f"III. Application: The question falls within Hart's Penumbra and exceeds judicial authority to legislate.\n"
+                        f"IV. Limiting Principle: Once adjudicated by the Human Sovereign, the ruling shall be compiled into binding Case Law.\n"
+                        f"V. Mandate: Escalated to the Human Sovereign (ESCALATE_OPEN_TEXTURE)."
+                    )
+                )
+            else:
+                reasoning = (
+                    f"变更落入 {target.norm_id} 的敞开边界（置信度 {target.confidence:.2f}），现有条文与判例未予明文限定。"
+                    if is_zh
+                    else f"Issue: Diff falls within the open-texture boundary of {target.norm_id} (confidence={target.confidence:.2f})."
+                )
             return JudicialOpinion(
                 verdict=JudicialVerdict.ESCALATE_OPEN_TEXTURE,
                 cited_articles=[target.norm_id],
                 cited_precedents=target.applied_precedents,
                 evasion_detected=False,
-                reasoning=(
-                    f"变更落入 {target.norm_id} 的语义模糊边界（置信度 {target.confidence:.2f}），现有条文与判例未予明文限定。"
-                    if is_zh
-                    else f"Diff falls within the open-texture boundary of {target.norm_id} (confidence={target.confidence:.2f})."
-                ),
+                reasoning=reasoning,
                 human_ruling_question=(
-                    f"在 {target.norm_id}（{target.norm_title}）项下，是否准许「{task_description}」的实现方式，及是否须附条件？"
+                    f"在 {target.norm_id}（{target.norm_title}）项下，是否准许「{task_description}」的实现方式，及是否必须附条件？"
                     if is_zh
-                    else f"Under {target.norm_id} ({target.norm_title}), is the proposed implementation for '{task_description}' permitted, and subject to what condition?"
+                    else f"Whether, under {target.norm_id} ({target.norm_title}), the proposed implementation for '{task_description}' is permitted, and subject to what condition?"
                 ),
                 candidate_article_for_precedent=target.norm_id,
             )
@@ -404,7 +453,7 @@ class MockJudicialBackend(JudicialBackend):
             reasoning=(
                 "提交变更符合全部宪法条文及有效判例。"
                 if is_zh
-                else "Proposed diff satisfies all constitutional articles and binding precedents."
+                else "Holding: Proposed diff satisfies all constitutional articles and binding precedents."
             ),
         )
 
@@ -426,9 +475,11 @@ class JudicialCourt:
         task_description: str,
         constitution: Constitution,
         precedents: Iterable[Precedent] = (),
+        opinion_mode: str | None = None,
     ) -> JudicialReviewResult:
         t0 = time.perf_counter()
         prec_list = list(precedents)
+        effective_mode = normalize_opinion_mode(opinion_mode or constitution.opinion_mode)
 
         # Stage 1: Calibrated parallel screening (`gemini-decision-1`, 0 output tokens)
         screenings = self.backend.screen_clauses(
@@ -442,7 +493,7 @@ class JudicialCourt:
         needs_judge = any(s.zone != "CORE_COMPLIANT" for s in screenings)
         if not needs_judge:
             applied = sorted({pid for s in screenings for pid in s.applied_precedents})
-            is_zh = constitution.legal_style == "zh-cn"
+            is_zh = normalize_language(constitution.language).startswith("zh")
             opinion = JudicialOpinion(
                 verdict=JudicialVerdict.RATIFY,
                 cited_articles=[s.norm_id for s in screenings],
@@ -451,7 +502,7 @@ class JudicialCourt:
                     f"全部条文均以高置信度通过校准筛查（{self.backend.screener_model}，0 输出 token），准予快速核准。"
                     if is_zh
                     else (
-                        "Core-Compliant fast-path ratification: every constitutional clause "
+                        "Holding (Core-Compliant Fast Path): Every constitutional clause "
                         f"passed calibrated screening ({self.backend.screener_model}) with "
                         "high confidence and 0 judge output tokens."
                     )
@@ -477,6 +528,7 @@ class JudicialCourt:
             precedents=prec_list,
             screenings=screenings,
             legislative_history=history,
+            opinion_mode=effective_mode,
         )
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         return JudicialReviewResult(
