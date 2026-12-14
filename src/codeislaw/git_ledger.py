@@ -599,8 +599,10 @@ def ratify_bill(
     if not formal.passed:
         reasons = "; ".join(f"[{f.article_id}] {f.message}" for f in formal.findings)
         if not formal.contract_tests_passed:
-            reasons += f" | Contract tests failed: {formal.contract_test_output[:200]}"
-        raise RuntimeError(f"Cannot ratify bill '{branch}' — Formal Court rejected: {reasons}")
+            reasons += f" | Contract tests failed: {formal.contract_test_output[:300]}"
+        if not formal.functional_tests_passed:
+            reasons += f" | Functional tests failed: {formal.functional_test_output[:300]}"
+        raise RuntimeError(f"Cannot ratify bill '{branch}' — Formal Court rejected: {reasons.strip(' |')}")
 
     # Verify bill did not touch Tier-0 files relative to main
     diff_files = _run_git(
