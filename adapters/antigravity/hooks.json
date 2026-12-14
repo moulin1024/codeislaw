@@ -1,0 +1,34 @@
+{
+  "codeislaw-session-banner": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 ./scripts/session_start.py",
+        "timeout": 10
+      }
+    ]
+  },
+  "codeislaw-amendment-gate": {
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./scripts/amendment_gate.py",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "codeislaw-formal-court": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 ./scripts/formal_court_stop.py",
+        "timeout": 25
+      }
+    ]
+  }
+}

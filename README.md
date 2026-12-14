@@ -1,0 +1,95 @@
+# Code is Law (`codeislaw`)
+
+> **Code is Law, Revisited** — Constitutional Governance, Dual-Tier Judicial Review, Living Case Law, and an Interactive **Courtroom Dashboard** for Agentic Coding (Antigravity Plugin + OpenCode Cross-Model Plugin + Standalone CLI).
+
+`codeislaw` treats autonomous software repositories as **constitutional legal orders** grounded in Kelsen's *Hierarchy of Norms*, H.L.A. Hart's *Secondary Rules & Open Texture*, and Lon Fuller's *Internal Morality of Law*. It works identically for **Greenfield** projects (Constitutional TDD) and **Brownfield** legacy refactorings (e.g., porting scientific computing legacy codes to JAX/Python).
+
+## Architecture at a Glance
+
+| Layer | Role | Implementation |
+| :--- | :--- | :--- |
+| **Tier 0 · Sovereign Constitution** | Immutable human-ratified invariants | `.codeislaw/constitution.yaml` + cryptographic SHA-256 seal (`.codeislaw/constitution.sha256`) + Legislative History (`convention_transcript.json`) |
+| **Rule of Change · Amendment Gate** | Blocks unauthorized Tier-0 & test tampering | Tool-boundary interceptor (`PreToolUse` in Antigravity, `tool.execute.before` in OpenCode, local `.githooks/pre-commit`) |
+| **Tier 2a · Formal Court** | Zero-LLM deterministic compliance | SHA-256 seal check + Python `ast` dependency/pattern/suppression rules + locked `pytest tests/contract` |
+| **Tier 2b · Judicial Court** | Separation of Powers anti-evasion review | Calibrated `gemini-decision-1` screening (`0` output tokens, operationalizing Hart's Core vs. Penumbra) + context-isolated read-only `codeislaw-judge` (`gemini-4-carbon` or cross-model OpenCode subagent) |
+| **Living Case Law** | Resolves Open Texture without re-escalation | Human Supreme Court rulings compiled into `.codeislaw/precedents/PREC-XXX.yaml` with automatic Tier-0 re-sealing |
+| **Courtroom Dashboard** | Interactive Legal Topography (`法律地貌`) | Native Antigravity MCP App (`aux_pane` + full-page sidebar) AND standalone browser server (`codeislaw courtroom`) |
+
+## Installation
+
+```bash
+git clone git@github.com:moulin1024/codeislaw.git
+cd codeislaw
+pip install -e .
+```
+
+## Quickstart
+
+### 1. Day 0 — Free-Form Constitutional Convention (Ends Only on `RATIFY`)
+
+```bash
+# Free-form convention powered by Gemini (stays open until you type RATIFY)
+codeislaw convene --repo /path/to/project --goal "Port legacy Fortran solver to JAX"
+
+# Or bootstrap 5-layer Constitutional Infra directly from a YAML charter
+codeislaw init /path/to/project --from-yaml constitution.yaml --sovereign moulin1024
+
+# Bootstrap BOTH Antigravity (.agents/) and OpenCode (.opencode/) together
+codeislaw init /path/to/project --with-opencode --judge-model google/gemini-4-carbon
+```
+
+### 2. Day 1..N — Verify Seal & Run Constitutional Review
+
+```bash
+codeislaw verify-seal --repo /path/to/project
+codeislaw review --repo /path/to/project --formal-only         # Zero-LLM Seal + AST + contracts
+codeislaw review --repo /path/to/project --backend gemini      # + gemini-decision-1 & isolated Judge
+codeislaw audit --repo /path/to/project                        # Lon Fuller Internal Morality audit
+```
+
+### 3. Human Supreme Court Precedents & Formal Amendments
+
+```bash
+# Compile a binding precedent for an Open-Texture edge case (auto re-seals Tier 0)
+codeislaw rule --repo /path/to/project \
+  --article ART-2 \
+  --holding ALLOW_WITH_CONDITION \
+  --case "Dedner GLM cleaning in 2D Orszag-Tang port" \
+  --principle "Permitted when max |div B| dx / |B| < 1e-3."
+
+# Formal Tier-0 amendment workflow
+codeislaw amend list --repo /path/to/project
+codeislaw amend ratify AMEND-001 --repo /path/to/project --sovereign moulin1024
+```
+
+### 4. Interactive Courtroom Dashboard (Legal Topography)
+
+* **Browser (OpenCode / Lecture Projector)**:
+  ```bash
+  codeislaw courtroom --repo /path/to/project --port 8765
+  # Or inspect the interactive OpenMHD -> JAX Showcase:
+  codeislaw courtroom --repo __preview__ --port 8765
+  ```
+* **Antigravity Native Plugin**: Installs under `~/.gemini/config/plugins/codeislaw/` with `SessionStart`, `PreToolUse`, `Stop` hooks, `codeislaw-judge` / `codeislaw-legislator` subagents, `codeislaw` skill, and the native **Courtroom** MCP App.
+
+### 5. Cross-Model OpenCode Plugin (CLI & Desktop)
+
+```bash
+# Project-scoped (.opencode/ auto-loads in that repo) or global (~/.config/opencode)
+codeislaw export-opencode \
+  --target /path/to/project/.opencode \
+  --judge-model google/gemini-4-carbon \
+  --legislator-model anthropic/claude-sonnet-4-5
+```
+
+Pre-exported portable OpenCode adapter files live in [`adapters/opencode/`](adapters/opencode/).
+
+## Development & Tests
+
+```bash
+# Run full Python, hook, MCP server, OpenCode bridge, and web API test suite
+pytest -v
+
+# Rebuild single-file Courtroom Dashboard HTML (optional; prebuilt HTML is bundled)
+cd dashboard && npm install && npm run build
+```

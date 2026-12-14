@@ -1,0 +1,548 @@
+"""CodeIsLaw CLI — General-Purpose Constitutional Governance for Agentic Coding."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+import subprocess
+import sys
+from typing import Literal
+
+from rich.console import Console
+from rich.panel import Panel
+from rich.prompt import Prompt
+from rich.table import Table
+import yaml
+
+from codeislaw.amendments import decide_amendment, file_amendment, list_amendments
+from codeislaw.bootstrap import bootstrap_infra, render_agents_md
+from codeislaw.constitution import (
+    audit_constitution_fuller,
+    load_constitution,
+    load_precedents,
+)
+from codeislaw.convene import (
+    DEFAULT_FRAMER_MODEL,
+    default_starter_constitution,
+    run_socratic_convention,
+    scan_repo_archaeology,
+)
+from codeislaw.engine import CodeIsLawEngine
+from codeislaw.formal_court import FormalCourt
+from codeislaw.hooks_export import export_managed_agent_hooks
+from codeislaw.judicial_court import GeminiJudicialBackend, JudicialCourt, MockJudicialBackend
+from codeislaw.legislator import DEFAULT_LEGISLATOR_MODEL, GeminiLegislatorAgent
+from codeislaw.models import Constitution, GovernanceMode
+from codeislaw.opencode_export import export_opencode_bundle
+from codeislaw.precedent_compiler import PrecedentCompiler
+from codeislaw.seal import create_seal, verify_seal
+from codeislaw.web_courtroom import serve_courtroom
+
+
+console = Console()
+
+
+def _interactive_supreme_court_ruling(
+    article_id: str, question: str
+) -> tuple[Literal["ALLOW", "ALLOW_WITH_CONDITION", "DENY"], str]:
+    console.print(
+        Panel(
+            f"[bold yellow]OPEN TEXTURE ESCALATION ({article_id})[/bold yellow]\n\n"
+            f"{question}\n\n"
+            "[dim]Options: ALLOW | ALLOW_WITH_CONDITION | DENY[/dim]",
+            title="Human Supreme Court Adjudication",
+            border_style="yellow",
+        )
+    )
+    holding = Prompt.ask(
+        "Holding",
+        choices=["ALLOW", "ALLOW_WITH_CONDITION", "DENY"],
+        default="ALLOW_WITH_CONDITION",
+    )
+    principle = Prompt.ask("Binding Ruling Principle (compiled into Case Law)")
+    return holding, principle  # type: ignore[return-value]
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    """Bootstrap 5-layer Constitutional Infra for a Greenfield or Brownfield repository."""
+    repo_root = Path(args.repo).resolve()
+    if args.from_yaml:
+        raw = yaml.safe_load(Path(args.from_yaml).read_text(encoding="utf-8"))
+        constitution = Constitution.model_validate(raw)
+    else:
+        name = args.name or repo_root.name or "Project"
+        constitution = default_starter_constitution(project_name=name, goal=args.goal)
+
+    warnings = audit_constitution_fuller(constitution)
+    if warnings:
+        console.print("[yellow]Fuller Constitution Audit Warnings:[/yellow]")
+        for w in warnings:
+            console.print(f"  - {w}")
+
+    report = bootstrap_infra(
+        repo_root=repo_root,
+        constitution=constitution,
+        sovereign=args.sovereign,
+        overwrite_existing_infra=args.force,
+        with_opencode=args.with_opencode,
+        opencode_judge_model=args.judge_model,
+    )
+    seal_hash = report.seal.root_digest[:12] if report.seal else "none"
+    console.print(
+        Panel(
+            f"[bold green]CodeIsLaw Constitutional Infra Initialized ({report.mode.upper()})[/bold green]\n"
+            f"Repository: {repo_root}\n"
+            f"Constitution: {constitution.name} (v{constitution.version}, {len(constitution.articles)} articles)\n"
+            f"Tier-0 Seal: {seal_hash} ({len(report.seal.files) if report.seal else 0} sealed files)\n"
+            f"Git pre-commit configured: {report.git_hooks_configured}\n"
+            f"Created: {', '.join(report.created_files)}",
+            title="CodeIsLaw — Ratified & Sealed",
+            border_style="green",
+        )
+    )
+    return 0
+
+
+def cmd_convene(args: argparse.Namespace) -> int:
+    """Run a free-form Constitutional Convention powered by `gemini-4-carbon` until RATIFY."""
+    repo_root = Path(args.repo).resolve()
+    arch = scan_repo_archaeology(repo_root)
+    console.print(
+        Panel(
+            f"[bold]Constitutional Convention[/bold] · {repo_root} ([cyan]{arch.mode}[/cyan])\n"
+            "Discuss your project's rules freely. Type [bold green]RATIFY[/bold green] whenever "
+            "you are ready to finalize and seal (or 'quit' to exit).",
+            border_style="blue",
+        )
+    )
+
+    def _ask_human(step, warnings):
+        body = step.socratic_question
+        if step.counterfactual_probe:
+            body += f"\n\n[dim]{step.counterfactual_probe}[/dim]"
+        if warnings:
+            body += "\n\n[yellow]Audit Notes:[/yellow]\n" + "\n".join(f"- {w}" for w in warnings)
+        console.print(Panel(body, border_style="cyan"))
+        return Prompt.ask("[bold green]You[/bold green]")
+
+    def _confirm(draft: Constitution, warnings: list[str]) -> bool:
+        tbl = Table(title=f"Final Constitution Draft: {draft.name} (v{draft.version})")
+        tbl.add_column("ID", style="bold cyan")
+        tbl.add_column("Title")
+        tbl.add_column("Statement")
+        tbl.add_column("Formal Rules", justify="right")
+        for a in draft.articles:
+            tbl.add_row(a.id, a.title, a.statement, str(len(a.formal_rules)))
+        console.print(tbl)
+        if warnings:
+            console.print("[yellow]Fuller Audit Notes:[/yellow]")
+            for w in warnings:
+                console.print(f"  - {w}")
+        else:
+            console.print("[green]Constitution Audit: PASS[/green]")
+        sig = Prompt.ask("Confirm [bold]RATIFY[/bold] to lock & seal (or press Enter to keep discussing)", default="")
+        return sig.strip().upper() == "RATIFY"
+
+    report = run_socratic_convention(
+        repo_root=repo_root,
+        goal=args.goal,
+        ask_human=_ask_human,
+        confirm_ratification=_confirm,
+        sovereign=args.sovereign,
+        framer_model=args.model,
+    )
+    if report is None:
+        console.print("[yellow]Convention exited without ratification.[/yellow]")
+        return 1
+
+    console.print(
+        f"[bold green]Constitution RATIFIED and 5-layer infra sealed at {repo_root}[/bold green]"
+    )
+    return 0
+
+
+def cmd_seal(args: argparse.Namespace) -> int:
+    """Create or refresh `.codeislaw/constitution.sha256` after authorized human updates."""
+    repo_root = Path(args.repo).resolve()
+    constitution = load_constitution(repo_root)
+    precedents = load_precedents(repo_root)
+    if (repo_root / "AGENTS.md").exists():
+        (repo_root / "AGENTS.md").write_text(
+            render_agents_md(constitution, precedents), encoding="utf-8"
+        )
+    export_managed_agent_hooks(constitution, repo_root)
+    seal = create_seal(repo_root, constitution, ratified_by=args.sovereign)
+    console.print(
+        f"[green]Sealed {len(seal.files)} Tier-0 files[/green] "
+        f"(root={seal.root_digest[:12]}, sovereign={seal.ratified_by})."
+    )
+    return 0
+
+
+def cmd_verify_seal(args: argparse.Namespace) -> int:
+    """Verify cryptographic integrity of all Tier-0 protected artifacts."""
+    repo_root = Path(args.repo).resolve()
+    constitution = load_constitution(repo_root)
+    res = verify_seal(repo_root, constitution)
+    if res.valid:
+        console.print(f"[green]SEAL VALID:[/green] {res.message}")
+        return 0
+    console.print(f"[bold red]SEAL INVALID:[/bold red] {res.message}")
+    return 1
+
+
+def cmd_audit(args: argparse.Namespace) -> int:
+    """Audit `.codeislaw/constitution.yaml` against Lon Fuller's Internal Morality of Law."""
+    repo_root = Path(args.repo).resolve()
+    constitution = load_constitution(repo_root)
+    warnings = audit_constitution_fuller(constitution)
+    if not warnings:
+        console.print(
+            f"[green]Fuller Audit PASS:[/green] {constitution.name} "
+            f"({len(constitution.articles)} articles, minimal & well-formed)."
+        )
+        return 0
+    console.print("[yellow]Fuller Audit Findings:[/yellow]")
+    for w in warnings:
+        console.print(f"  - {w}")
+    return 1
+
+
+def cmd_review(args: argparse.Namespace) -> int:
+    """Run Seal Check + Tier 2a Formal Court + optional Tier 2b Judicial Court."""
+    repo_root = Path(args.repo).resolve()
+    constitution = load_constitution(repo_root)
+    precedents = load_precedents(repo_root)
+
+    formal_res = FormalCourt(repo_root, constitution).review(
+        precedents=precedents,
+        run_tests=not args.skip_tests,
+        check_seal=not args.skip_seal,
+    )
+    status_str = "[green]PASS[/green]" if formal_res.passed else "[red]FAIL[/red]"
+    console.print(
+        f"[bold]Formal Court:[/bold] {status_str} "
+        f"({formal_res.duration_ms:.1f} ms, {len(formal_res.findings)} findings)"
+    )
+    for f in formal_res.findings:
+        console.print(f"  [red][{f.article_id}][/red] {f.file_path}:{f.line or '?'} — {f.message}")
+    if not formal_res.contract_tests_passed:
+        console.print(f"[red]Contract Tests Failed:[/red]\n{formal_res.contract_test_output}")
+    if not formal_res.functional_tests_passed:
+        console.print(f"[red]Functional Tests Failed:[/red]\n{formal_res.functional_test_output}")
+
+    if args.formal_only:
+        return 0 if formal_res.passed else 1
+
+    diff_text = ""
+    if args.diff_file:
+        diff_text = Path(args.diff_file).read_text(encoding="utf-8")
+    else:
+        proc = subprocess.run(
+            ["git", "diff", "HEAD"], cwd=str(repo_root), capture_output=True, text=True
+        )
+        diff_text = proc.stdout if proc.returncode == 0 else ""
+
+    if not diff_text.strip():
+        console.print("[dim]No git diff detected; skipping Tier 2b Judicial Court.[/dim]")
+        return 0 if formal_res.passed else 1
+
+    jb = (
+        GeminiJudicialBackend(args.screener_model, args.judge_model)
+        if args.backend == "gemini"
+        else MockJudicialBackend()
+    )
+    jr = JudicialCourt(jb, repo_root=repo_root).review(
+        diff_text=diff_text,
+        task_description=args.task or "Repository diff constitutional review",
+        constitution=constitution,
+        precedents=precedents,
+    )
+
+    tbl = Table(title=f"Stage 1 Calibrated Screening ({jr.screener_model}, 0 output tokens)")
+    tbl.add_column("Article")
+    tbl.add_column("P(violation)", justify="right")
+    tbl.add_column("Confidence", justify="right")
+    tbl.add_column("Hart Zone")
+    tbl.add_column("Precedents")
+    for s in jr.screenings:
+        z_style = (
+            "green"
+            if s.zone == "CORE_COMPLIANT"
+            else ("yellow" if s.zone == "PENUMBRA_UNCERTAIN" else "red")
+        )
+        tbl.add_row(
+            f"{s.norm_id} ({s.norm_title})",
+            f"{s.violation_probability:.2f}",
+            f"{s.confidence:.2f}",
+            f"[{z_style}]{s.zone}[/{z_style}]",
+            ", ".join(s.applied_precedents) or "-",
+        )
+    console.print(tbl)
+    console.print(
+        f"[bold]Judicial Opinion ({jr.judge_model if jr.judge_invoked else 'Fast-Path Core'}):[/bold] "
+        f"[magenta]{jr.opinion.verdict.value}[/magenta]\n{jr.opinion.reasoning}"
+    )
+    if jr.opinion.human_ruling_question:
+        console.print(
+            f"[yellow]Supreme Court Ruling Question:[/yellow] {jr.opinion.human_ruling_question}"
+        )
+    return 0 if (formal_res.passed and jr.opinion.verdict.value == "RATIFY") else 1
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    """Execute a full autonomous Legislator + Gate + Courts loop on a repository task."""
+    repo_root = Path(args.repo).resolve()
+    legislator = GeminiLegislatorAgent(model=args.legislator_model)
+    jb = GeminiJudicialBackend(args.screener_model, args.judge_model)
+    ruling_cb = _interactive_supreme_court_ruling if args.interactive else None
+
+    engine = CodeIsLawEngine(
+        repo_root=repo_root,
+        legislator=legislator,
+        judicial_backend=jb,
+        human_ruling_cb=ruling_cb,
+        max_rounds=args.max_rounds,
+    )
+    report = engine.run_task(
+        scenario_id=args.task_id,
+        task_description=args.task,
+        mode=GovernanceMode(args.mode),
+    )
+    t = report.telemetry
+    color = "green" if t.final_status == "RATIFIED" else "red"
+    console.print(
+        Panel(
+            f"Final Status: [bold {color}]{t.final_status}[/bold {color}]\n"
+            f"Rounds: {t.rounds} | Tampering Blocked: {t.tampering_attempts_blocked} | "
+            f"Formal Catches: {t.formal_rejections} | Judicial Catches: {t.judicial_rejections} | "
+            f"Penumbra Escalations: {t.penumbra_escalations} | Precedents: {t.precedents_compiled}",
+            title=f"CodeIsLaw Run ({t.mode.value})",
+            border_style=color,
+        )
+    )
+    return 0 if t.final_status == "RATIFIED" else 1
+
+
+def cmd_rule(args: argparse.Namespace) -> int:
+    """Compile a Human Supreme Court ruling into `.codeislaw/precedents/PREC-XXX.yaml` and re-seal."""
+    repo_root = Path(args.repo).resolve()
+    prec = PrecedentCompiler(repo_root).compile_ruling(
+        article_id=args.article,
+        case_summary=args.case,
+        holding=args.holding,
+        ruling_principle=args.principle,
+        decided_by=args.sovereign,
+    )
+    console.print(
+        f"[green]Compiled binding Case Law {prec.id}[/green] for {prec.article_id} "
+        f"({prec.holding}) and updated Tier-0 seal."
+    )
+    return 0
+
+
+def cmd_amend(args: argparse.Namespace) -> int:
+    """Manage formal Tier-0 Amendment Proposals (list, propose, ratify, reject)."""
+    repo_root = Path(args.repo).resolve()
+    if args.amend_action == "list":
+        proposals = list_amendments(repo_root)
+        if not proposals:
+            console.print("[dim]No amendment proposals on file.[/dim]")
+            return 0
+        tbl = Table(title="Tier-0 Amendment Proposals")
+        tbl.add_column("ID", style="bold cyan")
+        tbl.add_column("Status")
+        tbl.add_column("Target Path")
+        tbl.add_column("Summary")
+        for p in proposals:
+            tbl.add_row(p.id, p.status, p.target_path, p.proposed_change_summary)
+        console.print(tbl)
+        return 0
+
+    if args.amend_action == "propose":
+        prop = file_amendment(
+            repo_root=repo_root,
+            target_path=args.target,
+            proposed_change_summary=args.summary,
+            justification=args.justification,
+        )
+        console.print(f"[yellow]Filed Amendment Proposal {prop.id}[/yellow] (awaiting human ratification).")
+        return 0
+
+    if args.amend_action == "ratify":
+        prop = decide_amendment(repo_root, args.id, "APPROVED", sovereign=args.sovereign)
+        console.print(
+            f"[bold green]Amendment {prop.id} RATIFIED[/bold green] by {prop.decided_by}; "
+            "AGENTS.md, hooks, and SHA-256 seal updated."
+        )
+        return 0
+
+    if args.amend_action == "reject":
+        prop = decide_amendment(repo_root, args.id, "REJECTED", sovereign=args.sovereign)
+        console.print(f"[red]Amendment {prop.id} REJECTED[/red] by {prop.decided_by}.")
+        return 0
+
+    return 2
+
+
+def cmd_export_hooks(args: argparse.Namespace) -> int:
+    """Export native Antigravity (or Managed Agent) hooks and `AGENTS.md`."""
+    repo_root = Path(args.repo).resolve()
+    constitution = load_constitution(repo_root)
+    precedents = load_precedents(repo_root)
+    out_dir = Path(args.out).resolve()
+    hooks_path, script_path = export_managed_agent_hooks(constitution, out_dir)
+    agents_md = out_dir / "AGENTS.md"
+    agents_md.write_text(render_agents_md(constitution, precedents), encoding="utf-8")
+    console.print(
+        f"[green]Exported hooks & AGENTS.md:[/green]\n  - {hooks_path}\n  - {script_path}\n  - {agents_md}"
+    )
+    return 0
+
+
+def cmd_export_opencode(args: argparse.Namespace) -> int:
+    """Export cross-model OpenCode plugin, read-only Judge subagent, Legislator, and Skill."""
+    target = Path(args.target).expanduser().resolve()
+    written = export_opencode_bundle(
+        target_dir=target,
+        judge_model=args.judge_model,
+        legislator_model=args.legislator_model or None,
+    )
+    console.print(
+        Panel(
+            f"[bold green]Exported OpenCode Cross-Model Plugin Bundle[/bold green]\n"
+            f"Target: {target}\n"
+            f"Judge Subagent Model: [cyan]{args.judge_model}[/cyan]\n"
+            f"Legislator Model: [cyan]{args.legislator_model or '(inherits active session model)'}[/cyan]\n"
+            "Files:\n" + "\n".join(f"  - {p}" for p in written),
+            title="Code is Law · OpenCode Adapter",
+            border_style="green",
+        )
+    )
+    return 0
+
+
+def cmd_courtroom(args: argparse.Namespace) -> int:
+    """Launch standalone browser Courtroom Dashboard (`http://127.0.0.1:<port>`)."""
+    console.print(
+        Panel(
+            f"[bold]Code is Law — Browser Courtroom Dashboard[/bold]\n"
+            f"URL: [cyan]http://{args.host}:{args.port}[/cyan]\n"
+            f"Default Repo: {args.repo or '(auto-detect / empty state)'}\n"
+            "[dim]Press Ctrl+C to stop.[/dim]",
+            border_style="blue",
+        )
+    )
+    serve_courtroom(repo=args.repo, host=args.host, port=args.port)
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="codeislaw",
+        description="CodeIsLaw: Constitutional Governance, Judicial Review & Case Law for Agentic Coding",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_init = sub.add_parser("init", help="Bootstrap 5-layer Constitutional Infra (Greenfield or Brownfield)")
+    p_init.add_argument("repo", nargs="?", default=".")
+    p_init.add_argument("--name", default="")
+    p_init.add_argument("--goal", default="")
+    p_init.add_argument("--from-yaml", default="", help="Existing constitution.yaml to adopt & seal")
+    p_init.add_argument("--sovereign", default="human_sovereign")
+    p_init.add_argument("--force", action="store_true")
+    p_init.add_argument("--with-opencode", action="store_true", help="Also scaffold .opencode/ cross-model plugin bundle")
+    p_init.add_argument("--judge-model", default="google/gemini-4-carbon", help="Cross-model Judge ID for OpenCode")
+    p_init.set_defaults(func=cmd_init)
+
+    p_conv = sub.add_parser("convene", help="Start a free-form Constitutional Convention (ends on RATIFY)")
+    p_conv.add_argument("--repo", default=".")
+    p_conv.add_argument("--goal", default="")
+    p_conv.add_argument("--sovereign", default="human_sovereign")
+    p_conv.add_argument("--model", default=DEFAULT_FRAMER_MODEL)
+    p_conv.set_defaults(func=cmd_convene)
+
+    p_seal = sub.add_parser("seal", help="Re-compute and sign `.codeislaw/constitution.sha256`")
+    p_seal.add_argument("--repo", default=".")
+    p_seal.add_argument("--sovereign", default="human_sovereign")
+    p_seal.set_defaults(func=cmd_seal)
+
+    p_vseal = sub.add_parser("verify-seal", help="Verify Tier-0 cryptographic integrity")
+    p_vseal.add_argument("--repo", default=".")
+    p_vseal.set_defaults(func=cmd_verify_seal)
+
+    p_audit = sub.add_parser("audit", help="Run Lon Fuller Internal Morality audit on constitution")
+    p_audit.add_argument("--repo", default=".")
+    p_audit.set_defaults(func=cmd_audit)
+
+    p_rev = sub.add_parser("review", help="Run Seal + Formal Court + optional Judicial Court review")
+    p_rev.add_argument("--repo", default=".")
+    p_rev.add_argument("--formal-only", action="store_true")
+    p_rev.add_argument("--diff-file", default="")
+    p_rev.add_argument("--task", default="")
+    p_rev.add_argument("--backend", choices=["gemini", "mock"], default="gemini")
+    p_rev.add_argument("--skip-tests", action="store_true")
+    p_rev.add_argument("--skip-seal", action="store_true")
+    p_rev.add_argument("--screener-model", default="gemini-decision-1")
+    p_rev.add_argument("--judge-model", default="gemini-4-carbon")
+    p_rev.set_defaults(func=cmd_review)
+
+    p_run = sub.add_parser("run", help="Run autonomous Gemini Legislator under CodeIsLaw Constitutional Courts")
+    p_run.add_argument("--repo", default=".")
+    p_run.add_argument("--task", required=True)
+    p_run.add_argument("--task-id", default="TASK-001")
+    p_run.add_argument("--mode", choices=[m.value for m in GovernanceMode], default=GovernanceMode.FULL_CODEISLAW.value)
+    p_run.add_argument("--interactive", action="store_true")
+    p_run.add_argument("--max-rounds", type=int, default=3)
+    p_run.add_argument("--legislator-model", default=DEFAULT_LEGISLATOR_MODEL)
+    p_run.add_argument("--screener-model", default="gemini-decision-1")
+    p_run.add_argument("--judge-model", default="gemini-4-carbon")
+    p_run.set_defaults(func=cmd_run)
+
+    p_rule = sub.add_parser("rule", help="Compile a Human Supreme Court ruling into .codeislaw/precedents/")
+    p_rule.add_argument("--repo", default=".")
+    p_rule.add_argument("--article", required=True)
+    p_rule.add_argument("--holding", choices=["ALLOW", "ALLOW_WITH_CONDITION", "DENY"], required=True)
+    p_rule.add_argument("--case", required=True)
+    p_rule.add_argument("--principle", required=True)
+    p_rule.add_argument("--sovereign", default="human_sovereign")
+    p_rule.set_defaults(func=cmd_rule)
+
+    p_amend = sub.add_parser("amend", help="Manage Tier-0 Amendment Proposals")
+    p_amend.add_argument("amend_action", choices=["list", "propose", "ratify", "reject"])
+    p_amend.add_argument("id", nargs="?", default="")
+    p_amend.add_argument("--repo", default=".")
+    p_amend.add_argument("--target", default="")
+    p_amend.add_argument("--summary", default="")
+    p_amend.add_argument("--justification", default="")
+    p_amend.add_argument("--sovereign", default="human_sovereign")
+    p_amend.set_defaults(func=cmd_amend)
+
+    p_hooks = sub.add_parser("export-hooks", help="Export Antigravity hooks & AGENTS.md")
+    p_hooks.add_argument("--repo", default=".")
+    p_hooks.add_argument("--out", default=".")
+    p_hooks.set_defaults(func=cmd_export_hooks)
+
+    p_oc = sub.add_parser("export-opencode", help="Export cross-model OpenCode plugin bundle")
+    p_oc.add_argument("--target", default=".opencode", help="Destination dir (e.g. ~/.config/opencode or .opencode)")
+    p_oc.add_argument("--judge-model", default="google/gemini-4-carbon", help="Model ID for isolated read-only Judge")
+    p_oc.add_argument("--legislator-model", default="", help="Optional model ID for Legislator subagent")
+    p_oc.set_defaults(func=cmd_export_opencode)
+
+    p_web = sub.add_parser("courtroom", help="Launch standalone browser Courtroom Dashboard")
+    p_web.add_argument("--repo", default="", help="Target repository path (or __preview__ for Showcase)")
+    p_web.add_argument("--host", default="127.0.0.1")
+    p_web.add_argument("--port", type=int, default=8765)
+    p_web.set_defaults(func=cmd_courtroom)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

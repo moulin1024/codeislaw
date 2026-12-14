@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+set -euo pipefail
+exec "${CODEISLAW_PYTHON:-python3}" -m codeislaw.mcp_server "$@"

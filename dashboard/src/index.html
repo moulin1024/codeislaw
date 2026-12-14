@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Code is Law — Constitutional Courtroom Dashboard</title>
+  <style>/*__INLINE_CSS__*/</style>
+</head>
+<body>
+  <div id="root" class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-emblem" aria-hidden="true">⚖</span>
+        <div>
+          <div class="brand-title">Code is Law <span class="brand-sub">Constitutional Courtroom</span></div>
+          <div id="repo-subtitle" class="brand-meta">Initializing legal landscape...</div>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <select id="repo-select" class="select-input" title="Select governed repository"></select>
+        <input id="repo-custom" class="text-input compact" type="text" placeholder="/path/to/repo" />
+        <button id="btn-load-repo" class="btn btn-secondary">Load</button>
+        <div id="seal-badge" class="seal-pill seal-neutral">SEAL · CHECKING</div>
+        <button id="btn-run-formal" class="btn btn-primary">Verify Formal Court</button>
+      </div>
+    </header>
+
+    <section id="constitution-banner" class="const-banner const-banner-empty">
+      <div class="const-banner-left">
+        <span class="const-banner-icon" aria-hidden="true">📜</span>
+        <div class="const-banner-info">
+          <div class="const-banner-label">
+            TIER-0 CONSTITUTION FILE
+            <span id="const-status-chip" class="chip chip-warn">空 · NOT ESTABLISHED</span>
+          </div>
+          <div id="const-file-path" class="const-file-path">.codeislaw/constitution.yaml</div>
+        </div>
+      </div>
+      <div class="const-banner-actions">
+        <button id="btn-open-const-top" class="btn btn-secondary hidden">Open File</button>
+        <button id="btn-convene-chat" class="btn btn-primary hidden">Convene Socratic Convention</button>
+        <button id="btn-load-showcase" class="btn btn-accent hidden">Preview OpenMHD Showcase</button>
+      </div>
+    </section>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="topography">Legal Topography <span class="tab-zh">法律地貌</span></button>
+      <button class="tab" data-tab="courts">Dual-Tier Courts <span class="tab-zh">双层审查</span></button>
+      <button class="tab" data-tab="bench">Supreme Court <span class="tab-zh">判例与修宪</span> <span id="bench-count" class="badge-pill hidden">0</span></button>
+      <button class="tab" data-tab="history">Federalist Papers <span class="tab-zh">制宪原意</span></button>
+      <div class="tabs-spacer"></div>
+      <button id="btn-summon-judge" class="btn btn-accent hidden" title="Ask the isolated Constitutional Judge in chat">Summon Judge</button>
+    </nav>
+
+    <div id="toast-bar" class="toast hidden"></div>
+
+    <main class="main-area">
+      <!-- TAB 1: LEGAL TOPOGRAPHY -->
+      <section id="panel-topography" class="panel active">
+        <div class="kpi-strip" id="kpi-strip"></div>
+        <div class="topo-layout">
+          <div class="topo-canvas-card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Constitutional Cartography · Kelsen Stufenbau &amp; Hart Core/Penumbra</div>
+                <div class="card-hint">Click any Article, Precedent, Contract, or Module node to inspect its normative boundaries.</div>
+              </div>
+              <div class="legend">
+                <span class="leg-item"><span class="dot dot-ok"></span>Core Compliant</span>
+                <span class="leg-item"><span class="dot dot-penumbra"></span>Hart Penumbra</span>
+                <span class="leg-item"><span class="dot dot-viol"></span>Violation / Breach</span>
+                <span class="leg-item"><span class="dot dot-prec"></span>Case Law</span>
+              </div>
+            </div>
+            <div id="topo-svg-host" class="svg-host"></div>
+          </div>
+
+          <aside id="inspector-card" class="inspector-card">
+            <div class="card-header">
+              <div class="card-title" id="inspector-title">Normative Inspector</div>
+              <span id="inspector-tier-badge" class="tier-pill">TIER 0</span>
+            </div>
+            <div id="inspector-body" class="inspector-body"></div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- TAB 2: DUAL-TIER COURTS -->
+      <section id="panel-courts" class="panel">
+        <div class="two-col">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Tier 2a · Deterministic Formal Court</div>
+                <div class="card-hint">Zero-LLM cryptographic seal, Python AST boundaries, forbidden patterns, and locked contracts.</div>
+              </div>
+              <div class="row-actions">
+                <button id="btn-formal-fast" class="btn btn-secondary">AST + Seal</button>
+                <button id="btn-formal-pytest" class="btn btn-primary">Run Contract pytest</button>
+              </div>
+            </div>
+            <div id="formal-body" class="stack"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Tier 2b · Substantive Judicial Court</div>
+                <div class="card-hint">Calibrated Core vs. Penumbra screening (`gemini-decision-1`, 0 output tokens) &amp; isolated Judge diff.</div>
+              </div>
+            </div>
+            <div id="judicial-body" class="stack"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: SUPREME COURT BENCH -->
+      <section id="panel-bench" class="panel">
+        <div class="two-col">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Mint Binding Case Law Precedent</div>
+                <div class="card-hint">Resolve an Open-Texture ambiguity into `.codeislaw/precedents/PREC-XXX.yaml` and re-seal Tier 0.</div>
+              </div>
+            </div>
+            <form id="precedent-form" class="form-stack">
+              <label class="field">
+                <span>Constitutional Article</span>
+                <select id="prec-article" class="select-input"></select>
+              </label>
+              <label class="field">
+                <span>Supreme Court Holding</span>
+                <select id="prec-holding" class="select-input">
+                  <option value="ALLOW_WITH_CONDITION">ALLOW_WITH_CONDITION</option>
+                  <option value="ALLOW">ALLOW</option>
+                  <option value="DENY">DENY</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Case Summary</span>
+                <input id="prec-case" class="text-input" type="text" placeholder="e.g., Dedner GLM cleaning in 2D Orszag-Tang port" required />
+              </label>
+              <label class="field">
+                <span>Binding Ruling Principle</span>
+                <textarea id="prec-principle" class="text-area" rows="3" placeholder="e.g., Permitted under ART-2 provided max |div B| dx / |B| < 1e-3 and psi damping c_p/c_h is verified." required></textarea>
+              </label>
+              <div class="row-actions">
+                <button type="submit" class="btn btn-primary">Compile Precedent &amp; Re-Seal</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="stack">
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Tier-0 Amendment Petitions</div>
+                  <div class="card-hint">Autonomous agents cannot edit Tier 0; review petitions and ratify/reject here.</div>
+                </div>
+              </div>
+              <div id="amendments-list" class="stack"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Binding Case Law Archive</div>
+                  <div class="card-hint">Compiled precedents actively shaping Core vs. Penumbra boundaries.</div>
+                </div>
+              </div>
+              <div id="precedents-list" class="stack"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: FEDERALIST PAPERS & FULLER AUDIT -->
+      <section id="panel-history" class="panel">
+        <div class="two-col">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Legislative History · Socratic Convention Transcript</div>
+                <div class="card-hint">Archived `.codeislaw/convention_transcript.json` consulted by the isolated Judge on edge cases.</div>
+              </div>
+            </div>
+            <div id="transcript-list" class="stack"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Lon Fuller's Internal Morality Audit</div>
+                <div class="card-hint">Diagnoses constitutional bloat, contradictions, missing criteria, and deterministic anchoring.</div>
+              </div>
+            </div>
+            <div id="fuller-body" class="stack"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script>/*__INLINE_JS__*/</script>
+</body>
+</html>

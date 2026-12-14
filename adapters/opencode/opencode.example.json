@@ -1,0 +1,24 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "anthropic/claude-sonnet-4-5",
+  "instructions": [
+    "AGENTS.md"
+  ],
+  "agent": {
+    "codeislaw-judge": {
+      "model": "google/gemini-4-carbon",
+      "mode": "subagent"
+    }
+  },
+  "mcp": {
+    "codeislaw-courtroom": {
+      "type": "local",
+      "command": [
+        "python3",
+        "-m",
+        "codeislaw.mcp_server"
+      ],
+      "enabled": false
+    }
+  }
+}

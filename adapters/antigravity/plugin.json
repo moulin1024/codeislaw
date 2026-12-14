@@ -1,0 +1,11 @@
+{
+  "name": "codeislaw",
+  "displayName": "Code is Law",
+  "version": "0.1.0",
+  "description": "Constitutional governance for agentic coding: interactive Courtroom Dashboard (MCP App visualizing legal topography), Socratic constitutional conventions, SHA-256 Tier-0 sealing, PreToolUse Amendment Gate, Stop Formal Court, isolated read-only Constitutional Judge subagent, and Case Law precedents.",
+  "suggestedPrompts": [
+    "Open the Code is Law Courtroom Dashboard to explore our legal topography",
+    "Convene a Socratic Code is Law Constitutional Convention for this workspace",
+    "Review my current git diff with the Formal Court and isolated Constitutional Judge"
+  ]
+}

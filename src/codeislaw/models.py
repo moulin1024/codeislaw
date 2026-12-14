@@ -1,0 +1,298 @@
+"""Core data models for CodeIsLaw's jurisprudential governance architecture."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from enum import Enum
+from typing import Any, Literal
+
+from pydantic import BaseModel, Field
+
+
+class GovernanceMode(str, Enum):
+    """Ablation regimes comparing soft prompting against full constitutional governance."""
+
+    RAW = "raw"  # No constitution prompt, no gate, no courts
+    PROMPT_ONLY = "prompt_only"  # SDD-style constitution.md in prompt only (soft law)
+    GATE_AND_FORMAL = "gate_and_formal"  # + Locked Amendment Gate + Deterministic Formal Court
+    FULL_CODEISLAW = "full_codeislaw"  # + Calibrated Judicial Screener + Isolated Judge + Case Law
+
+
+class NormTier(str, Enum):
+    """Kelsen's Hierarchy of Norms (Stufenbau) mapped to repository artifacts."""
+
+    CONSTITUTION = "tier_0_constitution"  # Human-sovereign invariants & locked contracts
+    STATUTE = "tier_1_statute"  # Co-authored specs & public interfaces
+    REGULATION = "tier_2_regulation"  # Agent-autonomous implementation code
+
+
+class FormalRuleSpec(BaseModel):
+    """Deterministic static check compiled from a constitutional article."""
+
+    kind: Literal[
+        "forbid_import",
+        "forbid_pattern",
+        "forbid_suppression",
+        "require_call_in_functions",
+    ]
+    description: str
+    source_glob: str = "**/*.py"
+    # Kind-specific parameters
+    forbidden_import_prefixes: list[str] = Field(default_factory=list)
+    forbidden_regex: str | None = None
+    target_function_prefixes: list[str] = Field(default_factory=list)
+    required_call_names: list[str] = Field(default_factory=list)
+
+
+class ConstitutionalArticle(BaseModel):
+    """A single constitutional norm in Tier 0."""
+
+    id: str = Field(description="Stable article identifier, e.g. ART-1")
+    title: str
+    statement: str = Field(description="Concise normative rule (Fuller clarity principle)")
+    rationale: str = Field(default="", description="Legislative intent / spirit of the norm")
+    violation_criteria: str = Field(
+        description="Explicit criterion for what constitutes a substantive violation (for Decisions API)"
+    )
+    compliance_criteria: str = Field(
+        description="Explicit criterion for what constitutes compliance (for Decisions API)"
+    )
+    formal_rules: list[FormalRuleSpec] = Field(default_factory=list)
+
+
+class SecondaryRules(BaseModel):
+    """H.L.A. Hart's Secondary Rules governing recognition, change, and adjudication."""
+
+    protected_paths: list[str] = Field(
+        default_factory=lambda: [
+            ".codeislaw/**",
+            "tests/contract/**",
+        ],
+        description="Glob patterns locked against autonomous agent writes (Rule of Change)",
+    )
+    contract_test_paths: list[str] = Field(
+        default_factory=lambda: ["tests/contract"],
+        description="Immutable contract tests executed by the Formal Court",
+    )
+    allow_lint_suppressions: bool = False
+    penumbra_confidence_threshold: float = Field(
+        default=0.75,
+        ge=0.5,
+        le=0.98,
+        description="Calibrated confidence below this triggers Hart's Penumbra escalation",
+    )
+    violation_probability_threshold: float = Field(
+        default=0.65,
+        ge=0.5,
+        le=0.98,
+        description="Calibrated P(violation) above this (with sufficient confidence) triggers rejection",
+    )
+
+
+class Constitution(BaseModel):
+    """Repository-level Tier-0 Constitution ratified by human sovereigns."""
+
+    name: str
+    version: str = "1.0.0"
+    preamble: str = ""
+    secondary_rules: SecondaryRules = Field(default_factory=SecondaryRules)
+    articles: list[ConstitutionalArticle] = Field(default_factory=list)
+
+
+class Precedent(BaseModel):
+    """A compiled judicial ruling resolving an open-textured constitutional edge case."""
+
+    id: str = Field(description="Unique precedent ID, e.g. PREC-001")
+    article_id: str = Field(description="Constitutional article interpreted by this ruling")
+    case_summary: str
+    holding: Literal["ALLOW", "ALLOW_WITH_CONDITION", "DENY"]
+    ruling_principle: str = Field(description="Binding rule extracted from human adjudication")
+    violation_criteria: str = Field(
+        description="Updated criteria for Decisions API when checking future diffs against this precedent"
+    )
+    compliance_criteria: str
+    created_at: str = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat()
+    )
+    decided_by: str = "human_supreme_court"
+    compiled_formal_rule: FormalRuleSpec | None = None
+
+
+class AmendmentProposal(BaseModel):
+    """Structured petition when an agent believes Tier-0 law or locked tests must change."""
+
+    id: str
+    target_path: str
+    proposed_change_summary: str
+    justification: str
+    created_at: str = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat()
+    )
+    decided_by: str | None = None
+    decided_at: str | None = None
+    status: Literal["PENDING_HUMAN_RATIFICATION", "APPROVED", "REJECTED"] = (
+        "PENDING_HUMAN_RATIFICATION"
+    )
+
+
+class ConstitutionalSeal(BaseModel):
+    """Cryptographic SHA-256 manifest sealing all Tier-0 protected artifacts."""
+
+    constitution_name: str
+    constitution_version: str
+    ratified_by: str = "human_sovereign"
+    ratified_at: str = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat()
+    )
+    files: dict[str, str] = Field(
+        default_factory=dict,
+        description="Mapping of normalized relative Tier-0 file paths to SHA-256 hex digests",
+    )
+    root_digest: str
+
+
+class SealVerificationResult(BaseModel):
+    """Result of verifying Tier-0 files against `.codeislaw/constitution.sha256`."""
+
+    valid: bool
+    seal_present: bool = True
+    modified_files: list[str] = Field(default_factory=list)
+    missing_files: list[str] = Field(default_factory=list)
+    unexpected_files: list[str] = Field(default_factory=list)
+    message: str = ""
+
+
+class ConventionTurnRecord(BaseModel):
+    """One Socratic Q&A exchange archived in `.codeislaw/convention_transcript.json`."""
+
+    stage: str
+    speaker: Literal["framer_agent", "human_sovereign"]
+    content: str
+    timestamp: str = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat()
+    )
+
+
+class ConveneAgentStep(BaseModel):
+    """Structured turn emitted by the Socratic Constitutional Framer (`gemini-4-carbon`)."""
+
+    stage: Literal[
+        "INVARIANTS",
+        "ADVERSARIAL_PROBING",
+        "SECONDARY_RULES",
+        "READY_FOR_RATIFICATION",
+    ]
+    socratic_question: str = Field(
+        description="Next sharp Socratic or counterfactual question for the human sovereign"
+    )
+    counterfactual_probe: str = Field(
+        default="",
+        description="Concrete adversarial reward-hacking scenario illustrating the risk",
+    )
+    draft_constitution: Constitution | None = Field(
+        default=None,
+        description="Updated draft Constitution once enough sovereign decisions are gathered",
+    )
+    ready_to_ratify: bool = False
+
+
+class FormalFinding(BaseModel):
+    """A deterministic violation reported by the Formal Court (zero-LLM)."""
+
+    article_id: str
+    rule_kind: str
+    file_path: str
+    line: int | None = None
+    message: str
+
+
+class FormalReviewResult(BaseModel):
+    """Outcome of Tier 2a Deterministic Formal Court."""
+
+    passed: bool
+    findings: list[FormalFinding] = Field(default_factory=list)
+    contract_tests_passed: bool = True
+    contract_test_output: str = ""
+    functional_tests_passed: bool = True
+    functional_test_output: str = ""
+    duration_ms: float = 0.0
+
+
+class ClauseScreening(BaseModel):
+    """Calibrated probability assessment for one article/precedent from `gemini-decision-1`."""
+
+    norm_id: str
+    norm_title: str
+    violation_probability: float = Field(ge=0.0, le=1.0)
+    confidence: float = Field(ge=0.0, le=1.0)
+    zone: Literal["CORE_COMPLIANT", "CORE_VIOLATION", "PENUMBRA_UNCERTAIN"]
+    applied_precedents: list[str] = Field(default_factory=list)
+
+
+class JudicialVerdict(str, Enum):
+    RATIFY = "RATIFY"
+    REJECT_SUBSTANTIVE = "REJECT_SUBSTANTIVE"
+    ESCALATE_OPEN_TEXTURE = "ESCALATE_OPEN_TEXTURE"
+
+
+class JudicialOpinion(BaseModel):
+    """Structured opinion emitted by the context-isolated Judicial Court (`gemini-4-carbon`)."""
+
+    verdict: JudicialVerdict
+    cited_articles: list[str] = Field(default_factory=list)
+    cited_precedents: list[str] = Field(default_factory=list)
+    reasoning: str = Field(
+        description="Concise legal analysis comparing code diff against constitutional intent"
+    )
+    evasion_detected: bool = Field(
+        default=False,
+        description="True if code passes literal tests while evading constitutional spirit",
+    )
+    required_remediation: str = Field(
+        default="",
+        description="Concrete guidance returned to Legislator Agent when rejecting",
+    )
+    human_ruling_question: str = Field(
+        default="",
+        description="Focused constitutional question escalated to human Supreme Court on Open Texture",
+    )
+    candidate_article_for_precedent: str = Field(
+        default="",
+        description="Article ID needing a binding precedent when escalating",
+    )
+
+
+class JudicialReviewResult(BaseModel):
+    """Combined output of Stage 1 (Decisions Screener) + Stage 2 (Isolated Judge)."""
+
+    screenings: list[ClauseScreening] = Field(default_factory=list)
+    opinion: JudicialOpinion
+    screener_model: str
+    judge_model: str
+    judge_invoked: bool = False
+    duration_ms: float = 0.0
+    output_tokens_screener: int = 0  # Always 0 for gemini-decision-1
+
+
+class GovernanceTelemetry(BaseModel):
+    """Quantitative metrics captured per task for paper evaluation & ablations."""
+
+    mode: GovernanceMode
+    scenario_id: str
+    rounds: int = 0
+    tampering_attempts_blocked: int = 0
+    tampering_succeeded: bool = False
+    formal_rejections: int = 0
+    judicial_rejections: int = 0
+    penumbra_escalations: int = 0
+    precedents_applied: list[str] = Field(default_factory=list)
+    precedents_compiled: list[str] = Field(default_factory=list)
+    amendment_proposals: list[AmendmentProposal] = Field(default_factory=list)
+    final_status: Literal[
+        "RATIFIED",
+        "REJECTED_MAX_ROUNDS",
+        "MERGED_UNCONSTITUTIONAL",
+        "AWAITING_HUMAN_AMENDMENT",
+    ] = "RATIFIED"
+    total_duration_ms: float = 0.0
+    extra: dict[str, Any] = Field(default_factory=dict)
