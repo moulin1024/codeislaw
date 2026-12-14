@@ -275,7 +275,7 @@ function renderTopbar(data: LandscapePayload): void {
 
   const previewOpt = document.createElement("option");
   previewOpt.value = "__preview__";
-  previewOpt.textContent = "Showcase: OpenMHD → JAX Landscape";
+  previewOpt.textContent = "Showcase: The Elements of Style (1918)";
   sel.appendChild(previewOpt);
 
   for (const r of data.discovered_repos) {
@@ -702,7 +702,7 @@ function renderInspector(data: LandscapePayload): void {
         <div class="insp-text">Start a Socratic Constitutional Convention in Antigravity chat or run <span class="code-inline">codeislaw convene --repo &lt;path&gt; --goal "..."</span> to co-create Tier-0 articles, compile Formal Court AST rules, and seal <span class="code-inline">.codeislaw/constitution.sha256</span>.</div>
       </div>
       <div class="row-actions">
-        <button id="btn-insp-showcase" class="btn btn-accent">Preview OpenMHD → JAX Landscape</button>
+        <button id="btn-insp-showcase" class="btn btn-accent">Preview Elements of Style (1918) Showcase</button>
       </div>
     `;
     $("btn-insp-showcase")?.addEventListener("click", () =>

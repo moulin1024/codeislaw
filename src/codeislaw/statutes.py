@@ -2,8 +2,8 @@
 
 Realizes Hans Kelsen's three-tier *Stufenbau* in software engineering & scientific computing:
   - Tier 0 (Constitution): physical conservation laws & axioms (immutable; human amendment only).
-  - Tier 1 (Statutes): core functional/algorithmic modules (e.g. HLLD Riemann solver,
-    symplectic integrator, core schema) that enact Tier-0 law and bind Tier-2 optimizations.
+  - Tier 1 (Statutes): core functional/algorithmic modules (e.g. core numerical kernels,
+    domain rule engines, canonical schemas) that enact Tier-0 law and bind Tier-2 optimizations.
     Agents may propose edits on `bill/*` branches, but touching any registered Tier-1 module
     automatically disables L1 Magistrate fast-path and escalates to L2 Appellate Court.
   - Tier 2 (Regulations): outer glue, I/O, JIT/sharding optimizations (L1 fast-path autonomy).

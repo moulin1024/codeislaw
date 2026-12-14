@@ -26,7 +26,7 @@ from codeislaw.git_ledger import (
     read_judicial_note,
     start_bill,
 )
-from codeislaw.mcp_server import _build_openmhd_preview_state, build_repo_landscape
+from codeislaw.mcp_server import _build_elements_of_style_preview_state, build_repo_landscape
 from codeislaw.precedent_compiler import PrecedentCompiler
 from codeislaw.seal import create_seal, verify_seal
 
@@ -280,7 +280,7 @@ def test_cli_git_commands_and_mcp_landscape_ledger(tmp_path: Path) -> None:
     assert gl["docket"][0]["docket"]["verdict"] == "FORMAL_PASS"
 
     # Showcase preview also includes rich git_ledger data
-    preview = _build_openmhd_preview_state()
+    preview = _build_elements_of_style_preview_state()
     assert preview["git_ledger"]["is_git_repo"] is True
     assert preview["git_ledger"]["latest_const_tag"] == "codeislaw/const/v1.0.0"
     assert len(preview["git_ledger"]["docket"]) >= 2

@@ -92,7 +92,7 @@ def _git(repo: Path, args: list[str], extra_env: dict[str, str] | None = None) -
 def test_upfront_constitutional_crisis_detector() -> None:
     en_const = _sample_constitution("en")
 
-    clean = check_task_constitutional_conflict(en_const, "Implement RK2 flux update in float64")
+    clean = check_task_constitutional_conflict(en_const, "Implement conservative step update in float64")
     assert clean.conflict_detected is False
 
     conflict = check_task_constitutional_conflict(
@@ -209,7 +209,7 @@ def test_non_mergeable_waiver_blocks_bill_ratify_into_main(tmp_path: Path) -> No
 
     # CLI commands & MCP payload verification
     assert cli_main(["crisis-check", "--repo", str(repo), "--task", "Use nan_to_num here"]) == 1
-    assert cli_main(["crisis-check", "--repo", str(repo), "--task", "Clean RK2 solver"]) == 0
+    assert cli_main(["crisis-check", "--repo", str(repo), "--task", "Clean core solver"]) == 0
     assert cli_main(["waive", "list", "--repo", str(repo)]) == 0
     landscape = build_repo_landscape(repo, run_tests=False)
     assert len(landscape["waivers"]) == 1

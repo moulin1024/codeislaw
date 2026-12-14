@@ -181,8 +181,8 @@ class Constitution(BaseModel):
 class Statute(BaseModel):
     """Tier-1 Functional Statute: a core algorithm/domain module enacting Tier-0 law.
 
-    Following Kelsen's Stufenbau, a registered functional module (e.g. an HLLD Riemann
-    solver or symplectic integrator) is constrained from above by Tier-0 articles and
+    Following Kelsen's Stufenbau, a registered functional module (e.g. a core numerical
+    solver, canonical style-checker rule set, or domain engine) is constrained from above by Tier-0 articles and
     binds Tier-2 optimizations/glue from below. Agents may edit its implementation on
     a `bill/*` branch, but any diff touching `module_paths` automatically bypasses L1
     Magistrate fast-path and escalates to L2 Appellate review.

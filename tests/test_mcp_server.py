@@ -48,21 +48,21 @@ def test_showcase_preview_and_live_ruling_convergence() -> None:
     assert sc["is_preview"] is True
     assert len(sc["articles"]) == 5
 
-    # ART-2 starts in Hart's Penumbra (GLM vs CT)
-    art2_before = next(a for a in sc["articles"] if a["id"] == "ART-2")
-    assert art2_before["zone"] == "PENUMBRA_UNCERTAIN"
+    # ART-3 starts in Hart's Penumbra (Strunk Rule 10 active vs deliberate passive proviso)
+    art3_before = next(a for a in sc["articles"] if a["id"] == "ART-3")
+    assert art3_before["zone"] == "PENUMBRA_UNCERTAIN"
 
-    # Mint a live ruling in Showcase mode -> snaps ART-2 to CORE_COMPLIANT!
+    # Mint a live ruling in Showcase mode -> snaps ART-3 to CORE_COMPLIANT!
     ruled = app_compile_precedent(
         repo_path="__preview__",
-        article_id="ART-2",
+        article_id="ART-3",
         holding="ALLOW_WITH_CONDITION",
-        case_summary="Dedner GLM cleaning in 2D Orszag-Tang",
-        ruling_principle="GLM cleaning allowed if max |div B| dx / |B| < 1e-3.",
+        case_summary="Deliberate Rule 10 passive voice foregrounding Grassmann's treatise",
+        ruling_principle="Permitted when the grammatical patient must remain the thematic subject.",
     ).structured_content
     assert ruled is not None
-    art2_after = next(a for a in ruled["articles"] if a["id"] == "ART-2")
-    assert art2_after["zone"] == "CORE_COMPLIANT"
+    art3_after = next(a for a in ruled["articles"] if a["id"] == "ART-3")
+    assert art3_after["zone"] == "CORE_COMPLIANT"
     assert len(ruled["precedents"]) >= 1
 
 

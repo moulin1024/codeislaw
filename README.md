@@ -52,7 +52,7 @@ codeislaw init /path/to/project --with-opencode --judge-model google/gemini-4-ca
 codeislaw anchor --repo /path/to/project --commit --sovereign moulin1024   # add --sign for GPG/SSH
 
 # Open an isolated legislative branch & worktree (`bill/<name>`) for autonomous coding
-codeislaw bill start add-hlld-flux --repo /path/to/project
+codeislaw bill start add-core-kernel --repo /path/to/project
 codeislaw bill list --repo /path/to/project
 
 # Verify seal (local SHA-256 + immutable Git tag tree) & Formal / Judicial Courts
@@ -64,7 +64,7 @@ codeislaw prepare-judge --repo /path/to/project --base main --tier magistrate   
 codeislaw audit --repo /path/to/project                        # Lon Fuller Internal Morality audit
 
 # Ratify a passing bill into main with Constitutional Trailers + `refs/notes/codeislaw` docket note
-codeislaw bill ratify add-hlld-flux --repo /path/to/project --judge-model gemini-4-carbon
+codeislaw bill ratify add-core-kernel --repo /path/to/project --judge-model gemini-4-carbon
 
 # Inspect commit-attached Judicial Docket (`refs/notes/codeislaw`) & tag anchor health
 codeislaw docket --repo /path/to/project
@@ -75,17 +75,17 @@ codeislaw docket --repo /path/to/project
 ```bash
 # Compile a binding precedent for an Open-Texture edge case (auto re-seals Tier 0)
 codeislaw rule --repo /path/to/project \
-  --article ART-2 \
+  --article ART-3 \
   --holding ALLOW_WITH_CONDITION \
-  --case "Dedner GLM cleaning in 2D Orszag-Tang port" \
-  --principle "Permitted when max |div B| dx / |B| < 1e-3."
+  --case "Deliberate Rule 10 passive voice foregrounding Grassmann's treatise" \
+  --principle "Permitted when the grammatical patient must stand as the thematic subject."
 
 # Register a core scientific/functional module as a Tier-1 Statute (edits auto-escalate to L2 Appellate)
 codeislaw statute register --repo /path/to/project \
-  --title "HLLD Approximate Riemann Solver" \
-  --path openmhd_jax/core/hlld.py \
-  --article ART-1 --article ART-3 \
-  --contract "Implements 5-wave float64 HLLD flux; shall not substitute Lax-Friedrichs." --anchor
+  --title "Core Numerical Integrator" \
+  --path src/core/integrator.py \
+  --article ART-1 --article ART-2 \
+  --contract "Preserves second-order conservative updates in float64; shall not substitute lower-order schemes." --anchor
 codeislaw statute list --repo /path/to/project
 
 # Formal Tier-0 amendment workflow
@@ -104,7 +104,7 @@ codeislaw waive revoke WAIVE-001 --repo /path/to/project --anchor
 * **Browser (OpenCode / Lecture Projector)**:
   ```bash
   codeislaw courtroom --repo /path/to/project --port 8765
-  # Or inspect the interactive OpenMHD -> JAX Showcase:
+  # Or inspect the interactive Elements of Style (1918) Showcase:
   codeislaw courtroom --repo __preview__ --port 8765
   ```
 * **Antigravity Native Plugin**: Installs under `~/.gemini/config/plugins/codeislaw/` with `SessionStart`, `PreToolUse`, `Stop` hooks, `codeislaw-judge` / `codeislaw-legislator` subagents, `codeislaw` skill, and the native **Courtroom** MCP App.

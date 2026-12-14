@@ -61,7 +61,7 @@ def test_language_and_opinion_mode_normalization() -> None:
 
 
 def test_unified_us_structure_and_dual_mode_prompts() -> None:
-    zh_const = default_starter_constitution("PlasmaSim", goal="守恒磁流体求解器", language="zh")
+    zh_const = default_starter_constitution("CoreSim", goal="高精度核心计算引擎", language="zh")
     assert zh_const.language == "zh"
     assert zh_const.opinion_mode == "concise"
     assert "（a）规则" in zh_const.articles[0].statement
@@ -72,11 +72,11 @@ def test_unified_us_structure_and_dual_mode_prompts() -> None:
     prec = Precedent(
         id="PREC-001",
         article_id="ART-1",
-        case_summary="二维散度清理",
+        case_summary="边界条件近似处理",
         holding="ALLOW_WITH_CONDITION",
-        ruling_principle="可以采用 Dedner GLM，但必须满足 max |div B| dx / |B| < 1e-3。",
-        violation_criteria="省略 psi 阻尼项。",
-        compliance_criteria="满足散度上界。",
+        ruling_principle="可以采用带阻尼近似方案，但必须满足相对误差上界 < 1e-3。",
+        violation_criteria="省略误差界检验项。",
+        compliance_criteria="满足误差上界要求。",
     )
     rendered = render_constitution_for_prompt(zh_const, [prec])
     assert "§ 1.1 ART-1" in rendered
@@ -130,7 +130,7 @@ def test_dual_mode_judicial_opinions_and_override() -> None:
 
     # English full opinion check + open-texture `Whether ...` issue
     en_const = default_starter_constitution("Sim", language="en", opinion_mode="opinion")
-    pen_en = JudicialCourt(pen_backend).review("+ glm()", "GLM cleaning", en_const)
+    pen_en = JudicialCourt(pen_backend).review("+ damped_step()", "Damped boundary update", en_const)
     assert pen_en.opinion.verdict == JudicialVerdict.ESCALATE_OPEN_TEXTURE
     assert "IV. Limiting Principle" in pen_en.opinion.reasoning
     assert pen_en.opinion.human_ruling_question.startswith("Whether, under ART-1")

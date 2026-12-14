@@ -49,7 +49,7 @@ def test_four_tier_judicial_triage() -> None:
 
     # 5. Penumbra uncertainty -> L2 Appellate double-checks -> confirms L3 Supreme Court certiorari
     penumbra_backend = MockJudicialBackend(scorer=lambda art_id, *_: 0.52 if art_id == "ART-1" else 0.04)
-    l3_res = JudicialCourt(penumbra_backend).review("+ glm()", "GLM cleaning", const, court_tier="auto")
+    l3_res = JudicialCourt(penumbra_backend).review("+ damped_step()", "Edge-case update", const, court_tier="auto")
     assert l3_res.opinion.verdict == JudicialVerdict.ESCALATE_OPEN_TEXTURE
     assert l3_res.appealed_to_appellate is True
     assert l3_res.court_tier == CourtTier.L3_SUPREME

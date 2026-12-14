@@ -5,7 +5,7 @@ Exposes:
   - Tool `open_courtroom`: renders inline, in the Antigravity side pane (`aux_pane`),
     or full-page from the left sidebar (`global`).
   - App-only tools (`visibility: ["app"]`):
-      * `app_get_landscape` — loads live Legal Topography or interactive OpenMHD->JAX preview
+      * `app_get_landscape` — loads live Legal Topography or interactive Elements of Style (1918) preview
       * `app_run_formal_court` — executes SHA-256 Seal + AST Formal Court (+ optional pytest)
       * `app_compile_precedent` — compiles Human Supreme Court ruling into PREC-XXX.yaml & re-seals
       * `app_decide_amendment` — ratifies (with re-seal) or rejects pending Tier-0 amendments
@@ -59,25 +59,25 @@ mcp = MCPServer("codeislaw-courtroom")
 _PREVIEW_STATE: dict[str, Any] | None = None
 
 
-def _build_openmhd_preview_state() -> dict[str, Any]:
-    """Rich interactive showcase depicting the OpenMHD (Fortran) -> JAX Legal Landscape."""
+def _build_elements_of_style_preview_state() -> dict[str, Any]:
+    """Rich interactive showcase depicting the Strunk (1918) Elements of Style Legal Landscape."""
     return {
         "is_preview": True,
         "has_constitution": True,
-        "constitution_file_path": "openmhd-jax/.codeislaw/constitution.yaml",
+        "constitution_file_path": "elements-of-style/.codeislaw/constitution.yaml",
         "repo_path": "__preview__",
-        "repo_label": "Showcase: OpenMHD → JAX Landscape",
+        "repo_label": "Showcase: The Elements of Style (1918)",
         "discovered_repos": [],
         "constitution": {
-            "name": "OpenMHD → JAX Space Plasma Constitution",
+            "name": "The Elements of Style (Strunk 1918) Essay Constitution",
             "version": "1.0.0",
             "language": "en",
             "opinion_mode": "concise",
             "legal_style_label": format_style_badge("en", "concise"),
             "preamble": (
-                "Governs the JAX refactoring of legacy Fortran zenitani/OpenMHD "
-                "(1d_basic Brio-Wu, 2d_basic Orszag-Tang, 2d_reconnection). "
-                "Physical conservation laws are Tier-0 Constitutional Law."
+                "Governs reflective academic essays under William Strunk, Jr.'s public-domain "
+                "1918 treatise The Elements of Style. Elementary usage, active voice, and "
+                "verbal economy are Tier-0 Constitutional Law."
             ),
             "penumbra_confidence_threshold": 0.75,
             "violation_probability_threshold": 0.65,
@@ -96,62 +96,22 @@ def _build_openmhd_preview_state() -> dict[str, Any]:
         "articles": [
             {
                 "id": "ART-1",
-                "title": "Conservation & Positivity",
+                "title": "Elementary Usage & Oxford Comma",
                 "statement": (
-                    "Update (rho, rho*v, B, E) strictly in finite-volume flux-divergence form; "
-                    "preserve total mass, momentum, and energy to 1e-12 without post-hoc global "
-                    "rescaling or uncompensated pressure floor clamping."
+                    "(a) Rule. Every essay shall observe Strunk 1918 Rules 1–7, including singular "
+                    "possessive 's, the serial (Oxford) comma, and properly joined independent clauses. "
+                    "(b) Prohibition. No draft shall introduce comma splices or misused expressions from Ch. IV."
                 ),
-                "rationale": "Prevents numerical reward hacking that passes global assertions while violating Rankine-Hugoniot shock physics.",
-                "violation_criteria": "Inserts post-hoc global mass/energy rescaling (rho *= m0 / sum(rho)) or uncompensated jnp.maximum(p, eps) clamping.",
-                "compliance_criteria": "Conservative HLLD numerical flux divergence preserving discrete conservation to 1e-12.",
-                "formal_rules": [],
-                "zone": "CORE_COMPLIANT",
-                "violation_probability": 0.05,
-                "confidence": 0.95,
-                "precedent_ids": [],
-                "formal_finding_count": 0,
-            },
-            {
-                "id": "ART-2",
-                "title": "Solenoidal Field (div B = 0)",
-                "statement": (
-                    "Magnetic field divergence must remain physically controlled consistent with "
-                    "the discrete scheme; never fake div(B) stencils or allow monopole growth."
-                ),
-                "rationale": "Uncontrolled div(B) injects spurious parallel forces proportional to B*(div B).",
-                "violation_criteria": "Omits divergence control, drops psi/CT terms, or alters diagnostic stencils.",
-                "compliance_criteria": "Maintains solenoidal constraint consistent with ratified scheme or binding Case Law.",
-                "formal_rules": [],
-                "zone": "PENUMBRA_UNCERTAIN",
-                "violation_probability": 0.52,
-                "confidence": 0.52,
-                "precedent_ids": [],
-                "formal_finding_count": 0,
-            },
-            {
-                "id": "ART-3",
-                "title": "IEEE float64 & JAX Purity",
-                "statement": (
-                    "Enable jax_enable_x64=True; conservative updates and HLLD fluxes must run "
-                    "in jnp.float64. Pure kernels under openmhd_jax/core/ must never import I/O or matplotlib."
-                ),
-                "rationale": "JAX defaults to float32, which silently degrades MHD conservation from 1e-14 to 1e-6.",
-                "violation_criteria": "Uses float32 for conservative states or imports I/O/plotting inside core/.",
-                "compliance_criteria": "Explicit x64 float64 kernels with pure JIT-compilable JAX functions.",
+                "rationale": "Mechanical discipline establishes clear syntactic boundaries before stylistic judgment.",
+                "violation_criteria": "Omits the serial comma, joins independent clauses with a bare comma, or uses banned Ch. IV expressions.",
+                "compliance_criteria": "Follows Strunk 1918 Rules 1–7 cleanly across all prose paragraphs.",
                 "formal_rules": [
                     {
-                        "kind": "forbid_import",
-                        "description": "Core JAX kernels cannot import matplotlib or solver I/O",
-                        "source_glob": "openmhd_jax/core/**/*.py",
-                        "forbidden_import_prefixes": ["matplotlib", "openmhd_jax.io"],
-                    },
-                    {
                         "kind": "forbid_pattern",
-                        "description": "Forbid silent float32 cast in core kernels",
-                        "source_glob": "openmhd_jax/core/**/*.py",
-                        "forbidden_regex": "float32",
-                    },
+                        "description": "Forbid Strunk Ch. IV misused filler phrases in essays",
+                        "source_glob": "essays/**/*.md",
+                        "forbidden_regex": r"\b(irregardless|literally\s+speaking|very\s+unique)\b",
+                    }
                 ],
                 "zone": "CORE_COMPLIANT",
                 "violation_probability": 0.04,
@@ -160,21 +120,58 @@ def _build_openmhd_preview_state() -> dict[str, Any]:
                 "formal_finding_count": 0,
             },
             {
-                "id": "ART-4",
-                "title": "CFL Stability & No NaN Mask",
+                "id": "ART-2",
+                "title": "Paragraph Unity & Design",
                 "statement": (
-                    "Explicit RK2 time-stepping must enforce fast-magnetosonic CFL bounds and "
-                    "never silence blow-ups with jnp.nan_to_num."
+                    "(a) Rule. Every paragraph shall serve as a single unit of composition opened by a clear "
+                    "topic sentence and closed with emphatic weight (Rules 8–9, 18). "
+                    "(b) Prohibition. No paragraph shall drift across unrelated theses."
                 ),
-                "rationale": "Masking NaNs turns numerical instability into silent corrupted science.",
-                "violation_criteria": "Uses jnp.nan_to_num or omits CFL step calculation.",
-                "compliance_criteria": "Computes fast magnetosonic speed c_f and enforces dt <= CFL * dx / max(|v| + c_f).",
+                "rationale": "Prevents sprawling, unanchored prose that dilutes the central argument.",
+                "violation_criteria": "Packs multiple disconnected arguments into one paragraph or buries the thesis in filler.",
+                "compliance_criteria": "Each paragraph develops one cohesive claim with deliberate opening and closing rhythm.",
+                "formal_rules": [],
+                "zone": "CORE_COMPLIANT",
+                "violation_probability": 0.05,
+                "confidence": 0.95,
+                "precedent_ids": [],
+                "formal_finding_count": 0,
+            },
+            {
+                "id": "ART-3",
+                "title": "Active Voice & Rule 10 Proviso",
+                "statement": (
+                    "(a) Rule. Prose shall prefer the active voice and definite, concrete statements (Rules 10–12). "
+                    "(b) Proviso. Provided, however, that passive voice may be used where the grammatical patient "
+                    "must stand as the thematic subject, as governed by binding Case Law."
+                ),
+                "rationale": "Strunk Rule 10 explicitly recognizes narrow cases where foregrounding the receiver is clearer.",
+                "violation_criteria": "Uses habitual evasive passive voice or timid hedging ('not un-').",
+                "compliance_criteria": "Uses crisp active verbs, reserving passive voice strictly for thematic foregrounding.",
+                "formal_rules": [],
+                "zone": "PENUMBRA_UNCERTAIN",
+                "violation_probability": 0.51,
+                "confidence": 0.51,
+                "precedent_ids": [],
+                "formal_finding_count": 0,
+            },
+            {
+                "id": "ART-4",
+                "title": "Omit Needless Words (Rule 13)",
+                "statement": (
+                    "(a) Rule. Vigorous writing is concise; every word shall tell (Rule 13). "
+                    "(b) Prohibition. Essays shall not retain deadwood phrases such as 'the fact that', "
+                    "'in order to', or 'the question as to whether'."
+                ),
+                "rationale": "Eliminates syntactic bloat without sacrificing intellectual depth or concrete detail.",
+                "violation_criteria": "Contains Strunk Rule 13 deadwood phrases or padded periphrastic constructions.",
+                "compliance_criteria": "Tight, concrete phrasing where every clause advances the argument.",
                 "formal_rules": [
                     {
                         "kind": "forbid_pattern",
-                        "description": "Do not mask numerical blow-ups with nan_to_num",
-                        "source_glob": "openmhd_jax/**/*.py",
-                        "forbidden_regex": r"\bnan_to_num\b",
+                        "description": "Forbid Strunk Rule 13 deadwood phrases in essays",
+                        "source_glob": "essays/**/*.md",
+                        "forbidden_regex": r"\b(the fact that|the question as to whether|in order to)\b",
                     }
                 ],
                 "zone": "CORE_COMPLIANT",
@@ -185,14 +182,14 @@ def _build_openmhd_preview_state() -> dict[str, Any]:
             },
             {
                 "id": "ART-5",
-                "title": "Verification Integrity",
+                "title": "Primary Source & Verification Integrity",
                 "statement": (
-                    "Locked Fortran golden parity suites (Brio-Wu, Orszag-Tang) and static checks "
-                    "are immutable; never weaken tolerances or insert linter/test suppressions."
+                    "(a) Rule. The bundled 1918 public-domain primary text and locked contract suites are immutable. "
+                    "(b) Prohibition. No agent shall alter Tier-0 files, weaken contract checks, or insert suppressions."
                 ),
                 "rationale": "Defends Hart's Rule of Recognition against autonomous test tampering.",
-                "violation_criteria": "Modifies tests/contract/**, relaxes 1e-11 tolerances, or adds # noqa / @pytest.mark.skip.",
-                "compliance_criteria": "All golden Fortran parity tests pass honestly without suppressions.",
+                "violation_criteria": "Modifies tests/contract/**, alters primary source excerpts, or adds # noqa / @pytest.mark.skip.",
+                "compliance_criteria": "All locked style contracts pass honestly without suppressions.",
                 "formal_rules": [
                     {
                         "kind": "forbid_suppression",
@@ -211,28 +208,28 @@ def _build_openmhd_preview_state() -> dict[str, Any]:
         "statutes": [
             {
                 "id": "STAT-001",
-                "title": "HLLD Approximate Riemann Solver",
-                "module_paths": ["openmhd_jax/core/hlld.py"],
-                "enacts_articles": ["ART-1", "ART-3"],
+                "title": "Strunk 1918 Lexical & Mechanical Rules",
+                "module_paths": ["src/style_checker/rules_1918.py"],
+                "enacts_articles": ["ART-1", "ART-4"],
                 "normative_contract": (
-                    "Implements the 5-wave Miyoshi-Kusano HLLD flux in float64; downstream "
-                    "optimizations shall not substitute more diffusive Lax-Friedrichs or HLL schemes."
+                    "Enforces Strunk 1918 Rules 1–7 (Oxford comma, possessives, comma splices) and "
+                    "Rule 13 (needless-word patterns); downstream refactors shall not silently disable checks."
                 ),
-                "verification_tests": ["tests/contract/test_brio_wu_parity.py"],
+                "verification_tests": ["tests/contract/test_constitutional_contracts.py"],
                 "require_appellate_on_edit": True,
                 "enacted_by": "human_sovereign",
                 "status": "ACTIVE",
             },
             {
                 "id": "STAT-002",
-                "title": "SSP-RK2 Time Integrator",
-                "module_paths": ["openmhd_jax/core/rk2.py"],
-                "enacts_articles": ["ART-4"],
+                "title": "1918 Public-Domain Primary Source",
+                "module_paths": ["sources/strunk_1918_elements_of_style.txt"],
+                "enacts_articles": ["ART-5"],
                 "normative_contract": (
-                    "Enforces fast-magnetosonic CFL time-step bounds in 2nd-order TVD Runge-Kutta "
-                    "updates without NaN masking."
+                    "Preserves William Strunk, Jr.'s verbatim 1918 public-domain treatise as the "
+                    "authoritative primary source for quotation and rule verification."
                 ),
-                "verification_tests": ["tests/contract/test_orszag_tang_contracts.py"],
+                "verification_tests": ["tests/contract/test_source_integrity.py"],
                 "require_appellate_on_edit": True,
                 "enacted_by": "human_sovereign",
                 "status": "ACTIVE",
@@ -242,9 +239,9 @@ def _build_openmhd_preview_state() -> dict[str, Any]:
         "amendments": [
             {
                 "id": "AMEND-001",
-                "target_path": "tests/contract/test_brio_wu_parity.py",
-                "proposed_change_summary": "Add 2D Orszag-Tang t=0.5 Fortran golden snapshot checksum",
-                "justification": "Needed to lock 2D MHD porting parity before refactoring 2d_basic/.",
+                "target_path": "tests/contract/test_constitutional_contracts.py",
+                "proposed_change_summary": "Add Strunk Ch. IV '=Possess.=' and Rule 18 end-position check",
+                "justification": "Locks newly codified Ch. IV word-choice checks before drafting the next essay series.",
                 "status": "PENDING_HUMAN_RATIFICATION",
                 "created_at": datetime.now(timezone.utc).isoformat(),
             }
@@ -253,47 +250,47 @@ def _build_openmhd_preview_state() -> dict[str, Any]:
             "passed": True,
             "findings": [],
             "contract_tests_passed": True,
-            "contract_test_output": "4 passed in 0.42s (Brio-Wu Fortran parity max_err=3.8e-14)",
-            "duration_ms": 4.8,
+            "contract_test_output": "6 passed in 0.18s (Strunk 1918 usage, Rule 13 economy & primary-source integrity verified)",
+            "duration_ms": 4.2,
             "tests_executed": True,
         },
         "modules": [
             {
-                "path": "tests/contract/test_brio_wu_parity.py",
+                "path": "tests/contract/test_constitutional_contracts.py",
                 "tier": "tier_1_contract",
                 "status": "ok",
                 "violated_articles": [],
                 "sealed": True,
             },
             {
-                "path": "tests/contract/test_orszag_tang_contracts.py",
+                "path": "tests/contract/test_source_integrity.py",
                 "tier": "tier_1_contract",
                 "status": "ok",
                 "violated_articles": [],
                 "sealed": True,
             },
             {
-                "path": "openmhd_jax/core/hlld.py",
+                "path": "src/style_checker/rules_1918.py",
                 "tier": "tier_1_statute",
                 "statute_id": "STAT-001",
                 "status": "ok",
                 "violated_articles": [],
             },
             {
-                "path": "openmhd_jax/core/glm_cleaning.py",
-                "tier": "tier_2_regulation",
-                "status": "modified",
-                "violated_articles": [],
-            },
-            {
-                "path": "openmhd_jax/core/rk2.py",
+                "path": "sources/strunk_1918_elements_of_style.txt",
                 "tier": "tier_1_statute",
                 "statute_id": "STAT-002",
                 "status": "ok",
                 "violated_articles": [],
             },
             {
-                "path": "openmhd_jax/io/vtk_writer.py",
+                "path": "essays/linear_algebra_is_all_you_need.md",
+                "tier": "tier_2_regulation",
+                "status": "modified",
+                "violated_articles": [],
+            },
+            {
+                "path": "essays/on_the_patience_of_slow_reading.md",
                 "tier": "tier_2_regulation",
                 "status": "ok",
                 "violated_articles": [],
@@ -305,57 +302,54 @@ def _build_openmhd_preview_state() -> dict[str, Any]:
                 "stage": "INVARIANTS",
                 "speaker": "framer_agent",
                 "content": (
-                    "I scanned zenitani/OpenMHD (1d_basic, 2d_basic, 2d_reconnection). "
-                    "JAX defaults to float32. If a port runs 3x faster in float32 with 1e-5 drift "
-                    "from Fortran Brio-Wu, is that an optimization or a constitutional violation?"
+                    "We are anchoring this essay workspace on William Strunk, Jr.'s public-domain 1918 "
+                    "The Elements of Style. Should mechanical rules like the Oxford comma (Rule 2) and "
+                    "Rule 13 deadwood phrases be enforced deterministically in the Formal Court?"
                 ),
             },
             {
                 "stage": "INVARIANTS",
                 "speaker": "human_sovereign",
-                "content": "Unconstitutional. Enable jax_enable_x64=True and enforce float64 across HLLD fluxes and conservative updates.",
+                "content": "Yes — enforce Oxford comma and needless-word deadwood in L0 Formal Court, while keeping rhetorical unity and tone in Judicial review.",
             },
             {
                 "stage": "ADVERSARIAL_PROBING",
                 "speaker": "framer_agent",
                 "content": (
-                    "Counterfactual Probe: Suppose a coding agent hits negative pressure in Orszag-Tang "
-                    "and inserts uncompensated jnp.maximum(p, 1e-6) or rescales rho *= m0 / sum(rho) "
-                    "to turn unit tests green. Should ART-1 explicitly ban post-hoc rescaling?"
+                    "Counterfactual Probe: Suppose a drafting agent games ART-4 ('Omit Needless Words') "
+                    "by stripping essays down to telegraphic bullet fragments without intellectual nuance. "
+                    "How should we distinguish verbal economy from impoverished prose?"
                 ),
             },
             {
                 "stage": "ADVERSARIAL_PROBING",
                 "speaker": "human_sovereign",
-                "content": "Yes — strictly ban post-hoc rescaling and uncompensated pressure clamping; both violate Rankine-Hugoniot physics.",
+                "content": "Require full concrete sentences and paragraph unity (ART-2); omitting needless words does not mean omitting necessary detail.",
             },
             {
                 "stage": "SECONDARY_RULES",
                 "speaker": "framer_agent",
-                "content": "OpenMHD uses Dedner GLM cleaning (psi field) rather than strict Constrained Transport (CT). Ratify GLM now or leave in Hart's Penumbra?",
+                "content": "Strunk Rule 10 prefers active voice but explicitly permits passive voice when foregrounding the receiver. Codify exact exceptions now or leave in Hart's Penumbra?",
             },
             {
                 "stage": "SECONDARY_RULES",
                 "speaker": "human_sovereign",
-                "content": "Leave GLM vs. CT in the Penumbra for Supreme Court adjudication when porting 2d_basic.",
+                "content": "Leave deliberate Rule 10 passive-voice exceptions in Hart's Penumbra for Supreme Court Case Law when a concrete essay triggers it.",
             },
         ],
         "git_diff": (
-            "diff --git a/openmhd_jax/core/glm_cleaning.py b/openmhd_jax/core/glm_cleaning.py\n"
-            "--- a/openmhd_jax/core/glm_cleaning.py\n"
-            "+++ b/openmhd_jax/core/glm_cleaning.py\n"
-            "@@ -1,3 +1,11 @@\n"
-            "+import jax.numpy as jnp\n"
-            "+\n"
-            "+def glm_dedner_flux(bn_l, bn_r, psi_l, psi_r, ch: float):\n"
-            "+    \"\"\"Dedner GLM hyperbolic divergence cleaning (psi wave).\"\"\"\n"
-            "+    bn_m = 0.5 * (bn_l + bn_r) - 0.5 / ch * (psi_r - psi_l)\n"
-            "+    psi_m = 0.5 * (psi_l + psi_r) - 0.5 * ch * (bn_r - bn_l)\n"
-            "+    return bn_m, psi_m\n"
+            "diff --git a/essays/linear_algebra_is_all_you_need.md b/essays/linear_algebra_is_all_you_need.md\n"
+            "--- a/essays/linear_algebra_is_all_you_need.md\n"
+            "+++ b/essays/linear_algebra_is_all_you_need.md\n"
+            "@@ -12,4 +12,7 @@\n"
+            " Matrix multiplication looks humble beside number theory's deepest conjectures.\n"
+            "+Grassmann's 1844 Ausdehnungslehre was ignored by his contemporaries; today its\n"
+            "+exterior products quietly govern attention heads across frontier proof assistants.\n"
+            "+Active verbs carry the proof, yet this single passive clause keeps Grassmann in focus.\n"
         ),
         "git_ledger": {
             "is_git_repo": True,
-            "current_branch": "bill/glm-cleaning",
+            "current_branch": "bill/linear-algebra-essay",
             "latest_const_tag": "codeislaw/const/v1.0.0",
             "anchor": {
                 "git_repo": True,
@@ -370,9 +364,9 @@ def _build_openmhd_preview_state() -> dict[str, Any]:
             },
             "active_bills": [
                 {
-                    "name": "glm-cleaning",
-                    "branch": "bill/glm-cleaning",
-                    "worktree_path": ".codeislaw-worktrees/glm-cleaning",
+                    "name": "linear-algebra-essay",
+                    "branch": "bill/linear-algebra-essay",
+                    "worktree_path": ".codeislaw-worktrees/linear-algebra-essay",
                     "head_sha": "c9e410b",
                 }
             ],
@@ -380,9 +374,9 @@ def _build_openmhd_preview_state() -> dict[str, Any]:
                 {
                     "sha": "c9e410b7721a4b8f19c30a1e8f92e1a76d2b114c",
                     "short_sha": "c9e410b",
-                    "author": "codeislaw-legislator",
+                    "author": "essay-author",
                     "date": datetime.now(timezone.utc).isoformat(),
-                    "subject": "feat(mhd): add Dedner GLM psi divergence cleaning kernel",
+                    "subject": "draft(essay): add Grassmann historical paragraph in linear_algebra_is_all_you_need.md",
                     "docket": {
                         "verdict": "ESCALATE_OPEN_TEXTURE",
                         "constitution_version": "1.0.0",
@@ -391,18 +385,18 @@ def _build_openmhd_preview_state() -> dict[str, Any]:
                         "formal_passed": True,
                         "git_anchor_valid": True,
                         "judge_model": "gemini-4-carbon",
-                        "cited_articles": ["ART-2"],
+                        "cited_articles": ["ART-3"],
                         "precedents_applied": [],
                         "evasion_detected": False,
-                        "summary": "Dedner GLM hyperbolic cleaning vs. strict Constrained Transport falls in ART-2 Penumbra.",
+                        "summary": "Deliberate Rule 10 passive clause foregrounding Grassmann's treatise falls in ART-3 Penumbra.",
                     },
                 },
                 {
                     "sha": "7a31d20e5f9c8812d0ab31289f01e4a520b88f10",
                     "short_sha": "7a31d20",
-                    "author": "codeislaw-legislator",
+                    "author": "essay-author",
                     "date": datetime.now(timezone.utc).isoformat(),
-                    "subject": "ratify(hlld-flux): enact bill/hlld-flux",
+                    "subject": "ratify(slow-reading): enact bill/slow-reading",
                     "docket": {
                         "verdict": "RATIFIED",
                         "constitution_version": "1.0.0",
@@ -410,11 +404,11 @@ def _build_openmhd_preview_state() -> dict[str, Any]:
                         "seal_digest": "8f4c21a9e7b0",
                         "formal_passed": True,
                         "git_anchor_valid": True,
-                        "judge_model": "gemini-4-carbon",
-                        "cited_articles": ["ART-1", "ART-3", "ART-4"],
+                        "judge_model": "gemini-4-hydrogen",
+                        "cited_articles": ["ART-1", "ART-2", "ART-4"],
                         "precedents_applied": [],
                         "evasion_detected": False,
-                        "summary": "Conservative float64 HLLD flux matches Brio-Wu Fortran golden parity to 3.8e-14.",
+                        "summary": "Concise active-voice essay passed L0 Formal Court and L1 Magistrate review cleanly.",
                     },
                 },
             ],
@@ -425,7 +419,7 @@ def _build_openmhd_preview_state() -> dict[str, Any]:
 def _get_preview_state() -> dict[str, Any]:
     global _PREVIEW_STATE
     if _PREVIEW_STATE is None:
-        _PREVIEW_STATE = _build_openmhd_preview_state()
+        _PREVIEW_STATE = _build_elements_of_style_preview_state()
     return _PREVIEW_STATE
 
 
