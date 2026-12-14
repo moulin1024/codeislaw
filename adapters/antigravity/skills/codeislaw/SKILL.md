@@ -28,32 +28,32 @@ When initializing a repository that does not yet have `.codeislaw/constitution.y
 3. **Terminate ONLY on Explicit `RATIFY`**:
    - Never finalize or write `.codeislaw/constitution.yaml` before the user explicitly replies **`RATIFY`**.
    - If the user replies `RATIFY` before seeing a final draft, present the concise draft first and ask them to confirm `RATIFY` once; if they have already seen/agreed on the draft and type `RATIFY`, immediately:
-     1. Write the ratified constitution YAML and archive the conversation to `.codeislaw/convention_transcript.json`.
-     2. Run `codeislaw init <repo> --from-yaml <draft.yaml> --sovereign <handle>` to bootstrap all 5 layers (`.codeislaw/`, `tests/contract/`, 3-stage `.githooks/{pre-commit,commit-msg,pre-push}`, `.github/CODEOWNERS` + CI, `.agents/hooks.json`, `AGENTS.md`) and lock `.codeislaw/constitution.sha256`.
+     1. Write the ratified constitution YAML and conversation transcript JSON to temporary scratch files (e.g. `/tmp/draft_constitution.yaml` and `/tmp/transcript.json`) — do NOT write `.codeislaw/constitution.yaml` manually first, or the `PreToolUse` Amendment Gate will immediately lock `.codeislaw/**`.
+     2. Run `codeislaw init <repo> --from-yaml /tmp/draft_constitution.yaml --transcript /tmp/transcript.json --sovereign <handle>` to atomically archive the transcript, bootstrap all 5 layers, and seal `.codeislaw/constitution.sha256`.
      3. If the workspace is a Git repo, anchor the ratified constitution into an immutable Git tag via `codeislaw anchor --repo <repo> --commit --sovereign <handle>`.
      4. Run `codeislaw audit --repo <repo>` and `codeislaw verify-seal --repo <repo>`, then report that the Constitutional Convention is closed and sealed.
 
 ---
 
-## Phase 2 — Separation of Powers Development Loop (Day 1..N)
+## Phase 2 — 4-Tier Fast-Path Separation of Powers (Day 1..N)
 
-Never let the same agent context author subordinate code and judge its own constitutional compliance:
+Never let the same context author subordinate code/prose and judge its own constitutional compliance, **while keeping routine latency near zero-shot** through real-world judicial hierarchy triage:
 
-1. **Legislate on an Isolated Bill Branch (`codeislaw-legislator` subagent)**:
-   - In Git repos, isolate subordinate coding on a legislative branch/worktree via `codeislaw bill start <name> --repo <repo>` (direct agent commits on `main` are blocked by `.githooks/pre-commit`).
-   - Delegate implementation and Tier-1/Tier-2 unit tests to `codeislaw-legislator`.
-   - Protected Tier-0 files (`.codeislaw/**`, `tests/contract/**`) and verification suppressions (`# noqa`, `# type: ignore`, `@pytest.mark.skip`) are blocked by the `PreToolUse` Amendment Gate hook and `.githooks/pre-commit`.
+1. **Author Inline on a `bill/<name>` Worktree (Fast Default)**:
+   - Open an isolated branch/worktree via `codeislaw bill start <name> --repo <repo>` (direct agent commits on `main` are blocked by `.githooks/pre-commit`).
+   - Author subordinate code/prose **inline in the main turn** (already protected at 0 ms by `PreToolUse` Amendment Gate + `.githooks/pre-commit`); only spawn `codeislaw-legislator` for large parallel/isolated coding jobs.
    - If Tier-0 truly needs revision, file a formal petition via `codeislaw amend propose` and stop for human approval.
-2. **Tier 2a Formal Court (Deterministic, Zero-LLM)**:
-   - Run `codeislaw verify-seal --repo <repo>` (verifies both `.codeislaw/constitution.sha256` and immutable `codeislaw/const/*` Git tag tree) and `codeislaw review --repo <repo> --formal-only`.
-   - Any seal breach, AST violation, forbidden pattern, suppression token, or failing contract test returns immediately to `codeislaw-legislator`.
-3. **Tier 2b Substantive Judicial Court (`codeislaw-judge` subagent — Strict Isolation)**:
-   - Invoke the strictly read-only **`codeislaw-judge`** subagent in a **fresh conversation** (never forward the Legislator's reasoning trace or justifications).
-   - Provide ONLY: the repository path, the task statement, and the raw `git diff`.
-   - Act on the Judge's verdict:
-     - `RATIFY`: enact the bill into `main` via `codeislaw bill ratify <name> --repo <repo> --judge-model <model>` (merges `--no-ff` with Constitutional Trailers and attaches a `refs/notes/codeislaw` docket note), or record verdict on the commit via `codeislaw record-verdict`.
-     - `REJECT_SUBSTANTIVE`: return remediation to `codeislaw-legislator`, re-run Formal Court, and re-adjudicate.
-     - `ESCALATE_OPEN_TEXTURE`: pause and present the Judge's single-sentence ruling question to the user.
+2. **L0 Formal Court (Zero-LLM, Run Once)**:
+   - Commit inside the bill worktree (firing `.githooks/pre-commit` + `.githooks/commit-msg` trailers once) or run `codeislaw review --repo <worktree> --formal-only` once. Avoid redundant back-to-back test reruns.
+3. **L1 Magistrate Court (Default Fast Path, ~5–15 s)**:
+   - Run `codeislaw prepare-judge --repo <worktree> --base main --tier magistrate --task "<task>"` to assemble a self-contained single-turn packet (Tier-0 articles + precedents + raw `git diff`, zero author reasoning).
+   - Invoke the strictly read-only **`codeislaw-judge`** subagent in a fresh conversation with **`Model: "flash"`** using that pre-packed prompt (finishes in 1 turn with zero `read_file` ping-pong!).
+4. **L2 Appellate Court (On Appeal / Escalation / Landmark Only)**:
+   - Escalate to `codeislaw-judge` with **`Model: "pro"`** (or `inherit`) and `codeislaw prepare-judge --tier appellate` ONLY when L1 flags `ESCALATE_OPEN_TEXTURE`, high-risk/multi-module diffs, contested rejections, or when `--opinion-mode opinion` is requested.
+5. **L3 Supreme Court & Enactment**:
+   - `RATIFY`: enact into `main` via `codeislaw bill ratify <name> --repo <repo> --court-tier <l1_magistrate|l2_appellate> --judge-model <model>` (merges `--no-ff` with Constitutional Trailers and `refs/notes/codeislaw` note).
+   - `REJECT_SUBSTANTIVE`: fix inline in the worktree and re-verify via L1 Magistrate.
+   - `ESCALATE_OPEN_TEXTURE` (confirmed by L2): pause and present the Judge's single-sentence `Whether ...` question to the Human Sovereign (L3), then compile Case Law via `codeislaw rule` so future cases drop back down to L1/L0.
 
 ---
 

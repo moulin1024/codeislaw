@@ -67,6 +67,7 @@ class JudicialDocketEntry(BaseModel):
     seal_digest: str = ""
     formal_passed: bool = True
     git_anchor_valid: bool = True
+    court_tier: str = "l1_magistrate"
     judge_model: str = "deterministic-formal-court"
     cited_articles: list[str] = Field(default_factory=list)
     precedents_applied: list[str] = Field(default_factory=list)
@@ -571,7 +572,8 @@ def abort_bill(repo_root: Path, bill_name: str) -> None:
 def ratify_bill(
     repo_root: Path,
     bill_name: str,
-    judge_model: str = "codeislaw-judge",
+    judge_model: str = "codeislaw-judge/flash",
+    court_tier: str = "l1_magistrate",
     summary: str = "",
     cited_articles: list[str] | None = None,
     precedents_applied: list[str] | None = None,
@@ -637,6 +639,7 @@ def ratify_bill(
         f"Constitution-Tag: {const_tag or 'untagged'}",
         f"Seal-Digest: {seal_digest or 'none'}",
         "Formal-Court: PASS",
+        f"Court-Tier: {court_tier}",
         f"Judge-Model: {judge_model}",
     ]
     if precs:
@@ -667,6 +670,7 @@ def ratify_bill(
         seal_digest=seal_digest,
         formal_passed=True,
         git_anchor_valid=True,
+        court_tier=court_tier,
         judge_model=judge_model,
         cited_articles=arts,
         precedents_applied=precs,

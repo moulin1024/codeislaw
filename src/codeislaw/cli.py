@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -44,7 +45,15 @@ from codeislaw.git_ledger import (
     start_bill,
 )
 from codeislaw.hooks_export import export_managed_agent_hooks
-from codeislaw.judicial_court import GeminiJudicialBackend, JudicialCourt, MockJudicialBackend
+from codeislaw.judicial_court import (
+    DEFAULT_APPELLATE_MODEL,
+    DEFAULT_MAGISTRATE_MODEL,
+    GeminiJudicialBackend,
+    JudicialCourt,
+    MockJudicialBackend,
+    build_prepacked_judge_prompt,
+    load_legislative_history,
+)
 from codeislaw.legal_style import (
     DEFAULT_LANGUAGE,
     DEFAULT_OPINION_MODE,
@@ -60,7 +69,7 @@ from codeislaw.legal_style import (
     render_opinion_summary,
 )
 from codeislaw.legislator import DEFAULT_LEGISLATOR_MODEL, GeminiLegislatorAgent
-from codeislaw.models import Constitution, GovernanceMode
+from codeislaw.models import Constitution, ConventionTurnRecord, GovernanceMode
 from codeislaw.opencode_export import export_opencode_bundle
 from codeislaw.precedent_compiler import PrecedentCompiler
 from codeislaw.seal import create_seal, verify_seal
@@ -119,10 +128,16 @@ def cmd_init(args: argparse.Namespace) -> int:
         for w in warnings:
             console.print(f"  - {w}")
 
+    transcript_records: list[ConventionTurnRecord] | None = None
+    if getattr(args, "transcript", ""):
+        raw_t = json.loads(Path(args.transcript).read_text(encoding="utf-8"))
+        transcript_records = [ConventionTurnRecord.model_validate(item) for item in raw_t]
+
     report = bootstrap_infra(
         repo_root=repo_root,
         constitution=constitution,
         sovereign=args.sovereign,
+        transcript=transcript_records,
         overwrite_existing_infra=args.force,
         with_opencode=args.with_opencode,
         opencode_judge_model=args.judge_model,
@@ -335,6 +350,7 @@ def cmd_bill(args: argparse.Namespace) -> int:
             repo_root=repo_root,
             bill_name=args.name,
             judge_model=args.judge_model,
+            court_tier=args.court_tier,
             summary=args.summary,
             run_tests=not args.skip_tests,
         )
@@ -343,7 +359,7 @@ def cmd_bill(args: argparse.Namespace) -> int:
                 f"[bold green]BILL RATIFIED & ENACTED[/bold green]\n"
                 f"Merge Commit: [cyan]{commit_sha[:10]}[/cyan]\n"
                 f"Constitution Tag: {entry.constitution_tag or 'untagged'}\n"
-                f"Judge Model: {entry.judge_model}\n"
+                f"Court Tier: {entry.court_tier}  |  Judge: {entry.judge_model}\n"
                 f"Git Note attached to: refs/notes/codeislaw",
                 title=f"Code is Law — Enacted bill/{args.name}",
                 border_style="green",
@@ -503,7 +519,11 @@ def cmd_review(args: argparse.Namespace) -> int:
         return 0 if formal_res.passed else 1
 
     jb = (
-        GeminiJudicialBackend(args.screener_model, args.judge_model)
+        GeminiJudicialBackend(
+            args.screener_model,
+            judge_model=args.judge_model,
+            magistrate_model=args.magistrate_model,
+        )
         if args.backend == "gemini"
         else MockJudicialBackend()
     )
@@ -514,9 +534,12 @@ def cmd_review(args: argparse.Namespace) -> int:
         constitution=constitution,
         precedents=precedents,
         opinion_mode=effective_mode,
+        court_tier=args.tier,
     )
 
-    tbl = Table(title=f"Stage 1 Calibrated Screening ({jr.screener_model}, 0 output tokens)")
+    tbl = Table(
+        title=f"Stage 1 Calibrated Screening ({jr.screener_model}, 0 output tokens · Tier: {jr.court_tier.value})"
+    )
     tbl.add_column("Article")
     tbl.add_column("P(violation)", justify="right")
     tbl.add_column("Confidence", justify="right")
@@ -536,7 +559,11 @@ def cmd_review(args: argparse.Namespace) -> int:
             ", ".join(s.applied_precedents) or "-",
         )
     console.print(tbl)
-    judge_label = jr.judge_model if jr.judge_invoked else "Fast-Path Core"
+    judge_label = (
+        f"{jr.court_tier.value}:{jr.judge_model}"
+        if jr.judge_invoked
+        else f"{jr.court_tier.value}:Fast-Path Core"
+    )
     console.print(
         render_opinion_summary(
             jr.opinion,
@@ -546,6 +573,42 @@ def cmd_review(args: argparse.Namespace) -> int:
         )
     )
     return 0 if (formal_res.passed and jr.opinion.verdict.value == "RATIFY") else 1
+
+
+def cmd_prepare_judge(args: argparse.Namespace) -> int:
+    """Emit a self-contained single-turn audit prompt packet for an isolated L1 flash or L2 pro Judge."""
+    repo_root = Path(args.repo).resolve()
+    constitution = load_constitution(repo_root)
+    precedents = load_precedents(repo_root)
+
+    if args.diff_file:
+        diff_text = Path(args.diff_file).read_text(encoding="utf-8")
+    elif args.base:
+        proc = subprocess.run(
+            ["git", "diff", f"{args.base}...HEAD"],
+            cwd=str(repo_root),
+            capture_output=True,
+            text=True,
+        )
+        diff_text = proc.stdout if proc.returncode == 0 else ""
+    else:
+        proc = subprocess.run(
+            ["git", "diff", "HEAD"], cwd=str(repo_root), capture_output=True, text=True
+        )
+        diff_text = proc.stdout if proc.returncode == 0 else ""
+
+    history = load_legislative_history(repo_root) if args.tier == "appellate" else ""
+    packet = build_prepacked_judge_prompt(
+        constitution=constitution,
+        precedents=precedents,
+        diff_text=diff_text or "(empty diff)",
+        task_description=args.task or "Constitutional audit of proposed diff",
+        court_tier=args.tier,
+        opinion_mode=args.opinion_mode or constitution.opinion_mode,
+        legislative_history=history,
+    )
+    sys.stdout.write(packet + "\n")
+    return 0
 
 
 def cmd_run(args: argparse.Namespace) -> int:
@@ -761,6 +824,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--name", default="")
     p_init.add_argument("--goal", default="")
     p_init.add_argument("--from-yaml", default="", help="Existing constitution.yaml to adopt & seal")
+    p_init.add_argument("--transcript", default="", help="JSON convention transcript to archive atomically before sealing")
     p_init.add_argument("--lang", default="", help="Output language (e.g. en, zh, ja, de, fr, or any BCP-47 tag)")
     p_init.add_argument("--opinion-mode", choices=["concise", "opinion"], default="", help="Judicial verbosity: concise (IRAC) | opinion (SCOTUS full)")
     p_init.add_argument("--style", default="", help="Alias for --lang (e.g. zh-cn, en-us)")
@@ -813,7 +877,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_bill.add_argument("name", nargs="?", default="")
     p_bill.add_argument("--repo", default=".")
     p_bill.add_argument("--no-worktree", action="store_true", help="Checkout branch in-place instead of git worktree")
-    p_bill.add_argument("--judge-model", default="codeislaw-judge")
+    p_bill.add_argument("--judge-model", default="codeislaw-judge/flash")
+    p_bill.add_argument("--court-tier", choices=["l1_magistrate", "l2_appellate", "l3_supreme"], default="l1_magistrate")
     p_bill.add_argument("--summary", default="")
     p_bill.add_argument("--skip-tests", action="store_true")
     p_bill.set_defaults(func=cmd_bill)
@@ -848,12 +913,23 @@ def build_parser() -> argparse.ArgumentParser:
     p_rev.add_argument("--diff-file", default="")
     p_rev.add_argument("--task", default="")
     p_rev.add_argument("--backend", choices=["gemini", "mock"], default="gemini")
+    p_rev.add_argument("--tier", choices=["auto", "magistrate", "appellate"], default="auto", help="Court tier: auto (L1->L2 triage), magistrate (fast L1), or appellate (heavy L2)")
     p_rev.add_argument("--opinion-mode", choices=["concise", "opinion"], default="", help="Override opinion verbosity: concise (IRAC) | opinion (SCOTUS full)")
     p_rev.add_argument("--skip-tests", action="store_true")
     p_rev.add_argument("--skip-seal", action="store_true")
     p_rev.add_argument("--screener-model", default="gemini-decision-1")
-    p_rev.add_argument("--judge-model", default="gemini-4-carbon")
+    p_rev.add_argument("--magistrate-model", default=DEFAULT_MAGISTRATE_MODEL)
+    p_rev.add_argument("--judge-model", default=DEFAULT_APPELLATE_MODEL)
     p_rev.set_defaults(func=cmd_review)
+
+    p_prep = sub.add_parser("prepare-judge", help="Build a single-turn pre-packed audit prompt for L1 flash / L2 pro Judge")
+    p_prep.add_argument("--repo", default=".")
+    p_prep.add_argument("--base", default="", help="Git base ref for `git diff <base>...HEAD` (omit for working tree diff)")
+    p_prep.add_argument("--diff-file", default="")
+    p_prep.add_argument("--task", default="")
+    p_prep.add_argument("--tier", choices=["magistrate", "appellate"], default="magistrate")
+    p_prep.add_argument("--opinion-mode", choices=["concise", "opinion"], default="")
+    p_prep.set_defaults(func=cmd_prepare_judge)
 
     p_run = sub.add_parser("run", help="Run autonomous Gemini Legislator under CodeIsLaw Constitutional Courts")
     p_run.add_argument("--repo", default=".")

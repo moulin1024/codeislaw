@@ -11,8 +11,7 @@
 | **Tier 0 · Sovereign Constitution** | Immutable human-ratified invariants | `.codeislaw/constitution.yaml` + SHA-256 seal (`.codeislaw/constitution.sha256`) + **immutable Git tag anchor (`codeislaw/const/vX.Y.Z`)** |
 | **Rule of Change · Amendment Gate** | Blocks unauthorized Tier-0 & test tampering | Tool-boundary interceptor (`PreToolUse` in Antigravity, `tool.execute.before` in OpenCode) + **3-stage `.githooks/` (`pre-commit`, `commit-msg`, `pre-push`)** |
 | **Git Constitutional Ledger** | Branch separation & immutable court docket | Isolated `bill/<name>` branches + `.codeislaw-worktrees/`, Constitutional Git Trailers, and **`refs/notes/codeislaw` Judicial Docket** |
-| **Tier 2a · Formal Court** | Zero-LLM deterministic compliance | SHA-256 seal check + Python `ast` dependency/pattern/suppression rules + locked `pytest tests/contract` |
-| **Tier 2b · Judicial Court** | Separation of Powers anti-evasion review | Calibrated `gemini-decision-1` screening (`0` output tokens, operationalizing Hart's Core vs. Penumbra) + context-isolated read-only `codeislaw-judge` (`gemini-4-carbon` or cross-model OpenCode subagent) |
+| **4-Tier Judicial Hierarchy** | Real-world speed + rigor triage | **L0 Formal** (0 LLM, ~50 ms) → **L1 Magistrate** (`gemini-decision-1` 0 output tokens / single-turn pre-packed `flash` Judge) → **L2 Appellate** (`pro` / `gemini-4-carbon` only on appeal/penumbra/`opinion`) → **L3 Supreme Court** (Human Sovereign *certiorari* → `PREC-XXX` Case Law pushing future cases down to L1/L0) |
 | **Living Case Law** | Resolves Open Texture without re-escalation | Human Supreme Court rulings compiled into `.codeislaw/precedents/PREC-XXX.yaml` with automatic Tier-0 re-sealing |
 | **Courtroom Dashboard** | Interactive Legal Topography (`法律地貌`) | Native Antigravity MCP App (`aux_pane` + full-page sidebar) AND standalone browser server (`codeislaw courtroom`) |
 
@@ -34,7 +33,7 @@ codeislaw convene --repo /path/to/project --lang zh --opinion-mode concise --goa
 
 # Or bootstrap 5-layer Constitutional Infra directly (Unified US Black-Letter Structure + any language)
 codeislaw init /path/to/project --lang zh --opinion-mode concise --sovereign moulin1024
-codeislaw init /path/to/project --from-yaml constitution.yaml --sovereign moulin1024
+codeislaw init /path/to/project --from-yaml constitution.yaml --transcript transcript.json --sovereign moulin1024
 
 # Inspect unified US legal drafting grammar, language modal mappings & concise/opinion modes
 codeislaw style list
@@ -57,9 +56,10 @@ codeislaw bill list --repo /path/to/project
 
 # Verify seal (local SHA-256 + immutable Git tag tree) & Formal / Judicial Courts
 codeislaw verify-seal --repo /path/to/project
-codeislaw review --repo /path/to/project --formal-only         # Zero-LLM Seal + AST + contracts
-codeislaw review --repo /path/to/project --backend gemini      # + gemini-decision-1 & isolated Judge (concise IRAC)
-codeislaw review --repo /path/to/project --backend gemini --opinion-mode opinion  # Full 5-part SCOTUS Opinion of the Court
+codeislaw review --repo /path/to/project --formal-only         # L0: Zero-LLM Seal + AST + contracts (~50ms)
+codeislaw review --repo /path/to/project --backend gemini --tier auto            # L1 Magistrate -> L2 Appellate triage
+codeislaw review --repo /path/to/project --backend gemini --tier appellate --opinion-mode opinion  # Full SCOTUS Opinion
+codeislaw prepare-judge --repo /path/to/project --base main --tier magistrate    # Single-turn pre-packed packet for flash Judge
 codeislaw audit --repo /path/to/project                        # Lon Fuller Internal Morality audit
 
 # Ratify a passing bill into main with Constitutional Trailers + `refs/notes/codeislaw` docket note

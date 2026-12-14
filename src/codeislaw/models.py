@@ -314,6 +314,15 @@ class JudicialVerdict(str, Enum):
     ESCALATE_OPEN_TEXTURE = "ESCALATE_OPEN_TEXTURE"
 
 
+class CourtTier(str, Enum):
+    """Four-tier Judicial Hierarchy for high-throughput constitutional governance."""
+
+    L0_FORMAL = "l0_formal"  # Zero-LLM deterministic Formal Court / Amendment Gate (~50ms)
+    L1_MAGISTRATE = "l1_magistrate"  # Fast summary screening / single-turn flash Magistrate (~1-15s)
+    L2_APPELLATE = "l2_appellate"  # Heavyweight isolated Appellate Judge on appeal/penumbra/opinion
+    L3_SUPREME = "l3_supreme"  # Human Sovereign certiorari ruling -> compiled into Case Law
+
+
 class JudicialOpinion(BaseModel):
     """Structured opinion emitted by the context-isolated Judicial Court (`gemini-4-carbon`)."""
 
@@ -342,13 +351,15 @@ class JudicialOpinion(BaseModel):
 
 
 class JudicialReviewResult(BaseModel):
-    """Combined output of Stage 1 (Decisions Screener) + Stage 2 (Isolated Judge)."""
+    """Combined output of Stage 1 (Decisions Screener) + Stage 2 (Tiered Isolated Judge)."""
 
     screenings: list[ClauseScreening] = Field(default_factory=list)
     opinion: JudicialOpinion
     screener_model: str
     judge_model: str
     judge_invoked: bool = False
+    court_tier: CourtTier = CourtTier.L1_MAGISTRATE
+    appealed_to_appellate: bool = False
     duration_ms: float = 0.0
     output_tokens_screener: int = 0  # Always 0 for gemini-decision-1
 
