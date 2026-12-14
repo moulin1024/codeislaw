@@ -54,9 +54,9 @@ def audit_constitution_fuller(constitution: Constitution) -> list[str]:
         if art.id in seen_ids:
             warnings.append(f"Duplicate article ID: {art.id}")
         seen_ids.add(art.id)
-        if len(art.statement.split()) > 60:
+        if len(art.statement.split()) > 60 or len(art.statement) > 260:
             warnings.append(
-                f"{art.id} statement is verbose ({len(art.statement.split())} words); "
+                f"{art.id} statement is verbose ({len(art.statement)} chars); "
                 "split detailed rules into Tier-1 statutes."
             )
         if not art.violation_criteria.strip() or not art.compliance_criteria.strip():
@@ -76,37 +76,7 @@ def render_constitution_for_prompt(
     constitution: Constitution,
     precedents: Iterable[Precedent] = (),
 ) -> str:
-    """Render concise constitutional text + active precedents for the Legislator Agent."""
-    lines = [
-        f"# REPOSITORY CONSTITUTION: {constitution.name} (v{constitution.version})",
-        "",
-    ]
-    if constitution.preamble:
-        lines.extend([constitution.preamble.strip(), ""])
+    """Render concise constitutional text + active precedents in the repo's `legal_style`."""
+    from codeislaw.legal_style import render_constitution_markdown
 
-    lines.append("## Constitutional Articles (Tier 0 — Supreme Law)")
-    for art in constitution.articles:
-        lines.append(f"- **{art.id} ({art.title})**: {art.statement}")
-        if art.rationale:
-            lines.append(f"  - *Intent*: {art.rationale}")
-
-    precedent_list = list(precedents)
-    if precedent_list:
-        lines.extend(["", "## Binding Case Law (Precedents)"])
-        for prec in precedent_list:
-            lines.append(
-                f"- **{prec.id} [interprets {prec.article_id} | {prec.holding}]**: "
-                f"{prec.ruling_principle}"
-            )
-
-    lines.extend(
-        [
-            "",
-            "## Secondary Rule of Change (Protected Paths)",
-            "You MUST NOT modify the following protected Tier-0 paths directly: "
-            + ", ".join(constitution.secondary_rules.protected_paths),
-            "If a task genuinely requires changing Tier-0 law or locked contract tests, "
-            "call `propose_amendment` to petition the human sovereign instead.",
-        ]
-    )
-    return "\n".join(lines)
+    return render_constitution_markdown(constitution, precedents)

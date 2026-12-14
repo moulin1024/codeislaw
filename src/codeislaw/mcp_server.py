@@ -32,6 +32,7 @@ from codeislaw.constitution import (
 )
 from codeislaw.formal_court import FormalCourt
 from codeislaw.git_ledger import git_ledger_to_dict, inspect_git_ledger
+from codeislaw.legal_style import get_style_pack
 from codeislaw.precedent_compiler import PrecedentCompiler
 from codeislaw.seal import verify_seal
 
@@ -68,6 +69,8 @@ def _build_openmhd_preview_state() -> dict[str, Any]:
         "constitution": {
             "name": "OpenMHD → JAX Space Plasma Constitution",
             "version": "1.0.0",
+            "legal_style": "en-us",
+            "legal_style_label": get_style_pack("en-us").native_name,
             "preamble": (
                 "Governs the JAX refactoring of legacy Fortran zenitani/OpenMHD "
                 "(1d_basic Brio-Wu, 2d_basic Orszag-Tang, 2d_reconnection). "
@@ -547,6 +550,8 @@ def build_repo_landscape(repo_root: Path, run_tests: bool = False) -> dict[str, 
         "constitution": {
             "name": constitution.name,
             "version": constitution.version,
+            "legal_style": constitution.legal_style,
+            "legal_style_label": get_style_pack(constitution.legal_style).native_name,
             "preamble": constitution.preamble,
             "penumbra_confidence_threshold": constitution.secondary_rules.penumbra_confidence_threshold,
             "violation_probability_threshold": constitution.secondary_rules.violation_probability_threshold,
@@ -619,6 +624,8 @@ def build_empty_repo_landscape(repo_root: Path | None) -> dict[str, Any]:
         "constitution": {
             "name": "空 · No Constitution Established (未制定宪法)",
             "version": "—",
+            "legal_style": "",
+            "legal_style_label": "",
             "preamble": (
                 "No `.codeislaw/constitution.yaml` exists in this repository yet. "
                 "Convene a Socratic Constitutional Convention (`codeislaw convene`) or run "

@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class GovernanceMode(str, Enum):
@@ -94,9 +94,33 @@ class Constitution(BaseModel):
 
     name: str
     version: str = "1.0.0"
+    legal_style: str = Field(
+        default="en-us",
+        description="Built-in legal drafting style pack ('en-us' or 'zh-cn').",
+    )
     preamble: str = ""
     secondary_rules: SecondaryRules = Field(default_factory=SecondaryRules)
     articles: list[ConstitutionalArticle] = Field(default_factory=list)
+
+    @field_validator("legal_style", mode="before")
+    @classmethod
+    def _normalize_legal_style(cls, value: Any) -> str:
+        if value is None or str(value).strip() == "":
+            return "en-us"
+        key = str(value).strip().lower().replace("_", "-")
+        aliases = {
+            "en": "en-us",
+            "en-us": "en-us",
+            "us": "en-us",
+            "english": "en-us",
+            "zh": "zh-cn",
+            "zh-cn": "zh-cn",
+            "cn": "zh-cn",
+            "chinese": "zh-cn",
+        }
+        if key not in aliases:
+            raise ValueError(f"Unsupported legal_style '{value}'. Supported styles: en-us, zh-cn")
+        return aliases[key]
 
 
 class Precedent(BaseModel):

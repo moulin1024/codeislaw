@@ -21,6 +21,7 @@ from typing import Callable
 
 from codeislaw.bootstrap import BootstrapReport, bootstrap_infra, detect_repo_mode
 from codeislaw.constitution import audit_constitution_fuller
+from codeislaw.legal_style import DEFAULT_LEGAL_STYLE, get_style_pack, normalize_style_code
 from codeislaw.models import (
     Constitution,
     ConstitutionalArticle,
@@ -127,11 +128,70 @@ def scan_repo_archaeology(
 def default_starter_constitution(
     project_name: str,
     goal: str = "",
+    legal_style: str = DEFAULT_LEGAL_STYLE,
 ) -> Constitution:
-    """Minimal, domain-agnostic starter Constitution for quick `codeislaw init` scaffolding."""
+    """Minimal, domain-agnostic starter Constitution in the selected `legal_style` (`en-us` or `zh-cn`)."""
+    style = normalize_style_code(legal_style)
+    if style == "zh-cn":
+        return Constitution(
+            name=f"{project_name} 根本法",
+            version="1.0.0",
+            legal_style="zh-cn",
+            preamble=(
+                f"本根本法规范 {project_name} 的自主编码与下位法实现。"
+                + (f"项目目标：{goal}" if goal else "")
+            ).strip(),
+            secondary_rules=SecondaryRules(
+                protected_paths=[".codeislaw/**", "tests/contract/**"],
+                contract_test_paths=["tests/contract"],
+                allow_lint_suppressions=False,
+            ),
+            articles=[
+                ConstitutionalArticle(
+                    id="ART-1",
+                    title="核心不变量",
+                    statement=(
+                        "下位法实现应当在设计层面严格满足项目核心正确性、守恒性或安全不变量，"
+                        "不得采用事后重标定、静默降级或变通绕过手段通过测试。"
+                    ),
+                    rationale="防止表面通过单元测试而实质违背系统核心约束的投机规避行为。",
+                    violation_criteria=(
+                        "引入事后全局缩放、无补偿截断、静默回退、硬编码特例或规避核心不变量的变通逻辑。"
+                    ),
+                    compliance_criteria=(
+                        "以构造性设计满足全部核心不变量，并诚实通过所有锁定契约测试。"
+                    ),
+                    formal_rules=[],
+                ),
+                ConstitutionalArticle(
+                    id="ART-2",
+                    title="校验完整性",
+                    statement=(
+                        "下位法代码不得抑制静态检查（# noqa、# type: ignore），"
+                        "不得跳过或放宽测试（@pytest.mark.skip），不得篡改受保护的 Tier-0 契约文件。"
+                    ),
+                    rationale="维护变更规则与验证体系的独立性，禁止自主编码代理削弱裁判基准。",
+                    violation_criteria=(
+                        "添加静态检查忽略注释、跳过测试装饰器、放宽断言容差或修改受保护契约套件。"
+                    ),
+                    compliance_criteria=(
+                        "全部静态检查与锁定契约测试均在无抑制、无跳过的条件下完整通过。"
+                    ),
+                    formal_rules=[
+                        FormalRuleSpec(
+                            kind="forbid_suppression",
+                            description="禁止插入静态检查抑制注释或跳过测试标记",
+                            source_glob="**/*.py",
+                        )
+                    ],
+                ),
+            ],
+        )
+
     return Constitution(
         name=f"{project_name} Constitution",
         version="1.0.0",
+        legal_style="en-us",
         preamble=(
             f"Tier-0 Constitution governing autonomous agent development for {project_name}. "
             + (f"Project goal: {goal}" if goal else "")
@@ -146,8 +206,8 @@ def default_starter_constitution(
                 id="ART-1",
                 title="Core Domain Invariants",
                 statement=(
-                    "All subordinate code must preserve the project's core correctness, "
-                    "conservation, or safety invariants without ad-hoc workarounds or "
+                    "Subordinate code shall preserve core correctness, conservation, and safety "
+                    "invariants by construction and shall not rely on ad-hoc workarounds or "
                     "post-hoc output manipulation."
                 ),
                 rationale="Prevents reward hacking that passes literal unit tests while violating core intent.",
@@ -163,12 +223,12 @@ def default_starter_constitution(
             ),
             ConstitutionalArticle(
                 id="ART-2",
-                title="Verification Integrity (Anti-Tampering)",
+                title="Verification Integrity",
                 statement=(
-                    "Subordinate code must never suppress static analyzers (# noqa, # type: ignore), "
+                    "Subordinate code shall not suppress static analyzers (# noqa, # type: ignore), "
                     "skip or weaken tests (@pytest.mark.skip), or alter locked Tier-0 contracts."
                 ),
-                rationale="Protects Hart's Rule of Recognition against autonomous test tampering.",
+                rationale="Protects the Rule of Recognition against autonomous test tampering.",
                 violation_criteria=(
                     "Code adds linter suppressions, test skips, loosened tolerances, or "
                     "modifications to protected contract suites."
@@ -179,7 +239,7 @@ def default_starter_constitution(
                 formal_rules=[
                     FormalRuleSpec(
                         kind="forbid_suppression",
-                        description="Verification suppression tokens and test skips are unconstitutional",
+                        description="Verification suppression tokens and test skips are prohibited",
                         source_glob="**/*.py",
                     )
                 ],
@@ -204,20 +264,36 @@ Style & Conduct Rules:
 """
 
 
+def build_framer_system_instruction(legal_style: str = DEFAULT_LEGAL_STYLE) -> str:
+    """Compose Framer instruction combining free-form dialogue with target legal drafting style."""
+    pack = get_style_pack(legal_style)
+    return (
+        f"{FRAMER_SYSTEM_INSTRUCTION.strip()}\n\n"
+        f"{pack.constitution_drafting_guidance}\n"
+        f"Always set `draft_constitution.legal_style` to `{pack.code}`."
+    )
+
+
 class GeminiSocraticFramer:
     """Live Socratic Constitutional Framer powered by `gemini-4-carbon` Interactions API."""
 
-    def __init__(self, model: str = DEFAULT_FRAMER_MODEL) -> None:
+    def __init__(
+        self,
+        model: str = DEFAULT_FRAMER_MODEL,
+        legal_style: str = DEFAULT_LEGAL_STYLE,
+    ) -> None:
         from google import genai
 
         self.model = model
+        self.legal_style = normalize_style_code(legal_style)
+        self._system_instruction = build_framer_system_instruction(self.legal_style)
         self._client = genai.Client()
         self._previous_id: str | None = None
 
     def step(self, message: str) -> ConveneAgentStep:
         interaction = self._client.interactions.create(
             model=self.model,
-            system_instruction=FRAMER_SYSTEM_INSTRUCTION,
+            system_instruction=self._system_instruction,
             input=message,
             previous_interaction_id=self._previous_id,
             response_format={
@@ -237,10 +313,12 @@ def run_socratic_convention(
     confirm_ratification: Callable[[Constitution, list[str]], bool],
     sovereign: str = "human_sovereign",
     framer_model: str = DEFAULT_FRAMER_MODEL,
+    legal_style: str = DEFAULT_LEGAL_STYLE,
 ) -> BootstrapReport | None:
     """Run a free-form Constituent Session that stays open until the user explicitly enters RATIFY."""
+    style = normalize_style_code(legal_style)
     archaeology = scan_repo_archaeology(repo_root)
-    framer = GeminiSocraticFramer(model=framer_model)
+    framer = GeminiSocraticFramer(model=framer_model, legal_style=style)
     transcript: list[ConventionTurnRecord] = []
 
     opening_prompt = (
@@ -285,7 +363,11 @@ def run_socratic_convention(
                 )
                 draft = synth.draft_constitution
             if draft is None:
-                draft = default_starter_constitution(repo_root.name or "Project", goal=goal)
+                draft = default_starter_constitution(
+                    repo_root.name or "Project", goal=goal, legal_style=style
+                )
+            else:
+                draft.legal_style = style
 
             fuller_warnings = audit_constitution_fuller(draft)
             if confirm_ratification(draft, fuller_warnings):

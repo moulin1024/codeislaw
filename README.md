@@ -30,10 +30,16 @@ pip install -e .
 
 ```bash
 # Free-form convention powered by Gemini (stays open until you type RATIFY)
-codeislaw convene --repo /path/to/project --goal "Port legacy Fortran solver to JAX"
+codeislaw convene --repo /path/to/project --style zh-cn --goal "Port legacy Fortran solver to JAX"
 
-# Or bootstrap 5-layer Constitutional Infra directly from a YAML charter
+# Or bootstrap 5-layer Constitutional Infra directly with built-in legal drafting style (`en-us` | `zh-cn`)
+codeislaw init /path/to/project --style zh-cn --sovereign moulin1024
 codeislaw init /path/to/project --from-yaml constitution.yaml --sovereign moulin1024
+
+# Inspect built-in zero-cosplay legal drafting guides (Chinese & English)
+codeislaw style list
+codeislaw style show zh-cn
+codeislaw style show en-us
 
 # Bootstrap BOTH Antigravity (.agents/) and OpenCode (.opencode/) together
 codeislaw init /path/to/project --with-opencode --judge-model google/gemini-4-carbon

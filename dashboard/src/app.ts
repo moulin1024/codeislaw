@@ -122,6 +122,8 @@ interface LandscapePayload {
   constitution: {
     name: string;
     version: string;
+    legal_style?: string;
+    legal_style_label?: string;
     preamble: string;
     penumbra_confidence_threshold: number;
     violation_probability_threshold: number;
@@ -294,7 +296,18 @@ function renderTopbar(data: LandscapePayload): void {
   const btnOpen = $("btn-open-const-top");
   const btnConvene = $("btn-convene-chat");
   const btnShowcase = $("btn-load-showcase");
+  const styleChip = $("style-chip");
   const gitChip = $("git-anchor-chip");
+
+  if (data.has_constitution && data.constitution.legal_style) {
+    styleChip.textContent =
+      data.constitution.legal_style === "zh-cn"
+        ? "文风 · zh-cn"
+        : `STYLE · ${data.constitution.legal_style}`;
+    styleChip.className = "chip chip-prec";
+  } else {
+    styleChip.className = "chip chip-neutral hidden";
+  }
 
   if (data.git_ledger?.is_git_repo) {
     const gl = data.git_ledger;

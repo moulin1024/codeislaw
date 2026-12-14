@@ -45,6 +45,14 @@ from codeislaw.git_ledger import (
 )
 from codeislaw.hooks_export import export_managed_agent_hooks
 from codeislaw.judicial_court import GeminiJudicialBackend, JudicialCourt, MockJudicialBackend
+from codeislaw.legal_style import (
+    DEFAULT_LEGAL_STYLE,
+    get_style_pack,
+    list_style_packs,
+    normalize_style_code,
+    render_formal_summary,
+    render_opinion_summary,
+)
 from codeislaw.legislator import DEFAULT_LEGISLATOR_MODEL, GeminiLegislatorAgent
 from codeislaw.models import Constitution, GovernanceMode
 from codeislaw.opencode_export import export_opencode_bundle
@@ -80,12 +88,17 @@ def _interactive_supreme_court_ruling(
 def cmd_init(args: argparse.Namespace) -> int:
     """Bootstrap 5-layer Constitutional Infra for a Greenfield or Brownfield repository."""
     repo_root = Path(args.repo).resolve()
+    style = normalize_style_code(args.style) if args.style else None
     if args.from_yaml:
         raw = yaml.safe_load(Path(args.from_yaml).read_text(encoding="utf-8"))
+        if style:
+            raw["legal_style"] = style
         constitution = Constitution.model_validate(raw)
     else:
         name = args.name or repo_root.name or "Project"
-        constitution = default_starter_constitution(project_name=name, goal=args.goal)
+        constitution = default_starter_constitution(
+            project_name=name, goal=args.goal, legal_style=style or DEFAULT_LEGAL_STYLE
+        )
 
     warnings = audit_constitution_fuller(constitution)
     if warnings:
@@ -106,7 +119,7 @@ def cmd_init(args: argparse.Namespace) -> int:
         Panel(
             f"[bold green]CodeIsLaw Constitutional Infra Initialized ({report.mode.upper()})[/bold green]\n"
             f"Repository: {repo_root}\n"
-            f"Constitution: {constitution.name} (v{constitution.version}, {len(constitution.articles)} articles)\n"
+            f"Constitution: {constitution.name} (v{constitution.version}, style={constitution.legal_style}, {len(constitution.articles)} articles)\n"
             f"Tier-0 Seal: {seal_hash} ({len(report.seal.files) if report.seal else 0} sealed files)\n"
             f"Git pre-commit configured: {report.git_hooks_configured}\n"
             f"Created: {', '.join(report.created_files)}",
@@ -164,6 +177,7 @@ def cmd_convene(args: argparse.Namespace) -> int:
         confirm_ratification=_confirm,
         sovereign=args.sovereign,
         framer_model=args.model,
+        legal_style=args.style,
     )
     if report is None:
         console.print("[yellow]Convention exited without ratification.[/yellow]")
@@ -448,11 +462,8 @@ def cmd_review(args: argparse.Namespace) -> int:
         run_tests=not args.skip_tests,
         check_seal=not args.skip_seal,
     )
-    status_str = "[green]PASS[/green]" if formal_res.passed else "[red]FAIL[/red]"
-    console.print(
-        f"[bold]Formal Court:[/bold] {status_str} "
-        f"({formal_res.duration_ms:.1f} ms, {len(formal_res.findings)} findings)"
-    )
+    formal_color = "green" if formal_res.passed else "red"
+    console.print(f"[bold {formal_color}]{render_formal_summary(formal_res, constitution.legal_style)}[/bold {formal_color}]")
     for f in formal_res.findings:
         console.print(f"  [red][{f.article_id}][/red] {f.file_path}:{f.line or '?'} — {f.message}")
     if not formal_res.contract_tests_passed:
@@ -508,14 +519,8 @@ def cmd_review(args: argparse.Namespace) -> int:
             ", ".join(s.applied_precedents) or "-",
         )
     console.print(tbl)
-    console.print(
-        f"[bold]Judicial Opinion ({jr.judge_model if jr.judge_invoked else 'Fast-Path Core'}):[/bold] "
-        f"[magenta]{jr.opinion.verdict.value}[/magenta]\n{jr.opinion.reasoning}"
-    )
-    if jr.opinion.human_ruling_question:
-        console.print(
-            f"[yellow]Supreme Court Ruling Question:[/yellow] {jr.opinion.human_ruling_question}"
-        )
+    judge_label = jr.judge_model if jr.judge_invoked else "Fast-Path Core"
+    console.print(render_opinion_summary(jr.opinion, judge_label=judge_label, legal_style=constitution.legal_style))
     return 0 if (formal_res.passed and jr.opinion.verdict.value == "RATIFY") else 1
 
 
@@ -673,6 +678,34 @@ def cmd_export_opencode(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_style(args: argparse.Namespace) -> int:
+    """List or display built-in Legal Drafting Style Guides (`en-us`, `zh-cn`)."""
+    if args.style_action == "list":
+        tbl = Table(title="Built-in Legal Drafting Styles (Zero Cosplay)")
+        tbl.add_column("Code", style="bold cyan")
+        tbl.add_column("Name")
+        tbl.add_column("Summary")
+        for pack in list_style_packs():
+            tbl.add_row(pack.code, pack.native_name, pack.summary)
+        console.print(tbl)
+        return 0
+
+    pack = get_style_pack(args.code or DEFAULT_LEGAL_STYLE)
+    body = (
+        f"[bold cyan]{pack.code}[/bold cyan] · {pack.native_name}\n"
+        f"{pack.summary}\n\n"
+        "[bold]Modal Precision Rules:[/bold]\n"
+        + "\n".join(f"  - {r}" for r in pack.modal_rules)
+        + "\n\n[bold]Anti-Cosplay Rules:[/bold]\n"
+        + "\n".join(f"  - {r}" for r in pack.anti_cosplay_rules)
+        + f"\n\n{pack.constitution_drafting_guidance}\n\n"
+        + f"{pack.judicial_opinion_guidance}\n\n"
+        + f"{pack.precedent_guidance}"
+    )
+    console.print(Panel(body, title=f"Legal Style Guide · {pack.code}", border_style="cyan"))
+    return 0
+
+
 def cmd_courtroom(args: argparse.Namespace) -> int:
     """Launch standalone browser Courtroom Dashboard (`http://127.0.0.1:<port>`)."""
     console.print(
@@ -700,6 +733,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--name", default="")
     p_init.add_argument("--goal", default="")
     p_init.add_argument("--from-yaml", default="", help="Existing constitution.yaml to adopt & seal")
+    p_init.add_argument("--style", default="", help="Built-in legal drafting style: en-us | zh-cn (aliases: en, zh)")
     p_init.add_argument("--sovereign", default="human_sovereign")
     p_init.add_argument("--force", action="store_true")
     p_init.add_argument("--with-opencode", action="store_true", help="Also scaffold .opencode/ cross-model plugin bundle")
@@ -709,9 +743,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_conv = sub.add_parser("convene", help="Start a free-form Constitutional Convention (ends on RATIFY)")
     p_conv.add_argument("--repo", default=".")
     p_conv.add_argument("--goal", default="")
+    p_conv.add_argument("--style", default=DEFAULT_LEGAL_STYLE, help="Legal drafting style: en-us | zh-cn (aliases: en, zh)")
     p_conv.add_argument("--sovereign", default="human_sovereign")
     p_conv.add_argument("--model", default=DEFAULT_FRAMER_MODEL)
     p_conv.set_defaults(func=cmd_convene)
+
+    p_style = sub.add_parser("style", help="Inspect built-in legal drafting style guides (en-us, zh-cn)")
+    p_style.add_argument("style_action", choices=["list", "show"])
+    p_style.add_argument("code", nargs="?", default=DEFAULT_LEGAL_STYLE)
+    p_style.set_defaults(func=cmd_style)
 
     p_seal = sub.add_parser("seal", help="Re-compute and sign `.codeislaw/constitution.sha256`")
     p_seal.add_argument("--repo", default=".")

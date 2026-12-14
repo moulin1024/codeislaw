@@ -33,3 +33,8 @@ Return a crisp, structured judicial opinion containing:
 - **Reasoning**: concise, clause-grounded legal & technical analysis citing exact file paths and line behaviors
 - **Required Remediation** *(if `REJECT_SUBSTANTIVE`)*: concrete fix instructions for the Legislator
 - **Human Supreme Court Question** *(if `ESCALATE_OPEN_TEXTURE`)*: one crisp binary/conditional question for the Human Sovereign + candidate Article ID for a new Precedent
+
+## Output Writing Style (Zero Courtroom Cosplay)
+Check `legal_style` in `.codeislaw/constitution.yaml` (`en-us` default, or `zh-cn`):
+- **`zh-cn`（中文精炼裁判体）**：用精炼中文撰写理由、整改要求与待决问题；严格使用「应当 / 不得 / 必须 / 可以 / 但是……除外」；按「代码事实 → 抵触条文或模糊边界 → 明确结论」三段直陈；**严禁**虚构案号或堆砌“经审理查明 / 本院认为 / 裁定如下”等法庭扮演套话。
+- **`en-us` (Statutory / Common-Law Precision)**: Write crisp English using `shall` / `shall not` / `must` / `provided that`; compress reasoning into *Fact → Norm → Disposition*; **never** emit mock docket numbers, archaic legalese (`whereas`, `heretofore`), or theatrical bench rhetoric.

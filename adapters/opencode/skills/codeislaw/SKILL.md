@@ -9,7 +9,7 @@ description: Operate Code is Law constitutional governance in OpenCode across he
 1. Silently inspect the workspace read-only (no verbose report dump).
 2. Open with 2–3 brief lines stating the session's purpose: we are freely discussing this project's non-negotiable rules and boundaries, and **the session remains open until the user explicitly replies `RATIFY`**.
 3. Keep the dialogue completely free-form, concise (2–5 short lines per turn), and jargon-free — follow the user's lead, surface potential coding-agent loopholes naturally, and show the draft constitution whenever requested.
-4. **Only when the user replies `RATIFY`**: archive `.codeislaw/convention_transcript.json`, write `.codeislaw/constitution.yaml`, run `codeislaw init . --from-yaml <draft.yaml>`, and anchor the Git tag via `codeislaw anchor --repo . --commit`.
+4. **Only when the user replies `RATIFY`**: set `legal_style` (`zh-cn` for Chinese charters using `应当 / 不得 / 必须`, or `en-us` for English using `shall / shall not / must`, zero courtroom cosplay), archive `.codeislaw/convention_transcript.json`, write `.codeislaw/constitution.yaml`, run `codeislaw init . --from-yaml <draft.yaml>`, and anchor the Git tag via `codeislaw anchor --repo . --commit`.
 
 ## 2. Day 1..N — Cross-Model Separation of Powers Loop
 1. Open an isolated legislative branch via `codeislaw bill start <name>` and implement subordinate code (primary session or `@codeislaw-legislator`). The `codeislaw.ts` plugin and 3-stage `.githooks/` enforce the Amendment Gate and Formal Court.
