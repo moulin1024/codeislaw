@@ -35,6 +35,7 @@ from codeislaw.git_ledger import git_ledger_to_dict, inspect_git_ledger
 from codeislaw.legal_style import format_style_badge
 from codeislaw.precedent_compiler import PrecedentCompiler
 from codeislaw.seal import verify_seal
+from codeislaw.statutes import list_statutes, match_statute_for_path
 from codeislaw.waivers import list_waivers
 
 
@@ -207,6 +208,36 @@ def _build_openmhd_preview_state() -> dict[str, Any]:
             },
         ],
         "precedents": [],
+        "statutes": [
+            {
+                "id": "STAT-001",
+                "title": "HLLD Approximate Riemann Solver",
+                "module_paths": ["openmhd_jax/core/hlld.py"],
+                "enacts_articles": ["ART-1", "ART-3"],
+                "normative_contract": (
+                    "Implements the 5-wave Miyoshi-Kusano HLLD flux in float64; downstream "
+                    "optimizations shall not substitute more diffusive Lax-Friedrichs or HLL schemes."
+                ),
+                "verification_tests": ["tests/contract/test_brio_wu_parity.py"],
+                "require_appellate_on_edit": True,
+                "enacted_by": "human_sovereign",
+                "status": "ACTIVE",
+            },
+            {
+                "id": "STAT-002",
+                "title": "SSP-RK2 Time Integrator",
+                "module_paths": ["openmhd_jax/core/rk2.py"],
+                "enacts_articles": ["ART-4"],
+                "normative_contract": (
+                    "Enforces fast-magnetosonic CFL time-step bounds in 2nd-order TVD Runge-Kutta "
+                    "updates without NaN masking."
+                ),
+                "verification_tests": ["tests/contract/test_orszag_tang_contracts.py"],
+                "require_appellate_on_edit": True,
+                "enacted_by": "human_sovereign",
+                "status": "ACTIVE",
+            },
+        ],
         "waivers": [],
         "amendments": [
             {
@@ -243,7 +274,8 @@ def _build_openmhd_preview_state() -> dict[str, Any]:
             },
             {
                 "path": "openmhd_jax/core/hlld.py",
-                "tier": "tier_2_regulation",
+                "tier": "tier_1_statute",
+                "statute_id": "STAT-001",
                 "status": "ok",
                 "violated_articles": [],
             },
@@ -255,7 +287,8 @@ def _build_openmhd_preview_state() -> dict[str, Any]:
             },
             {
                 "path": "openmhd_jax/core/rk2.py",
-                "tier": "tier_2_regulation",
+                "tier": "tier_1_statute",
+                "statute_id": "STAT-002",
                 "status": "ok",
                 "violated_articles": [],
             },
@@ -445,6 +478,7 @@ def build_repo_landscape(repo_root: Path, run_tests: bool = False) -> dict[str, 
     """Assemble live Legal Topography payload for a governed repository on disk."""
     constitution = load_constitution(repo_root)
     precedents = load_precedents(repo_root)
+    statutes = list_statutes(repo_root)
     amendments = list_amendments(repo_root)
     seal_res = verify_seal(repo_root, constitution)
     formal_res = FormalCourt(repo_root, constitution).review(
@@ -534,10 +568,12 @@ def build_repo_landscape(repo_root: Path, run_tests: bool = False) -> dict[str, 
         elif not rel.startswith("tests/"):
             v_arts = sorted(set(findings_by_file.get(rel, [])))
             status = "violation" if v_arts else ("modified" if rel in modified_files else "ok")
+            st = match_statute_for_path(statutes, rel)
             modules.append(
                 {
                     "path": rel,
-                    "tier": "tier_2_regulation",
+                    "tier": "tier_1_statute" if st is not None else "tier_2_regulation",
+                    "statute_id": st.id if st is not None else None,
                     "status": status,
                     "violated_articles": v_arts,
                 }
@@ -573,6 +609,7 @@ def build_repo_landscape(repo_root: Path, run_tests: bool = False) -> dict[str, 
         },
         "articles": articles_payload,
         "precedents": [p.model_dump(mode="json") for p in precedents],
+        "statutes": [s.model_dump(mode="json") for s in statutes],
         "waivers": [w.model_dump(mode="json") for w in list_waivers(repo_root)],
         "amendments": [a.model_dump(mode="json") for a in amendments],
         "formal": {
@@ -653,6 +690,7 @@ def build_empty_repo_landscape(repo_root: Path | None) -> dict[str, Any]:
         },
         "articles": [],
         "precedents": [],
+        "statutes": [],
         "waivers": [],
         "amendments": [],
         "formal": {

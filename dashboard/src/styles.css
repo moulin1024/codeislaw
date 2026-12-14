@@ -332,6 +332,7 @@ html, body {
 .dot-penumbra { background: var(--warn); }
 .dot-viol { background: var(--danger); }
 .dot-prec { background: var(--prec); }
+.dot-stat { background: #22d3ee; }
 
 .svg-host {
   width: 100%;

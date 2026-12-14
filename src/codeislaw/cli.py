@@ -79,6 +79,13 @@ from codeislaw.replays import (
     load_strunk_1918_text,
 )
 from codeislaw.seal import create_seal, verify_seal
+from codeislaw.statutes import (
+    extract_diff_paths,
+    find_touched_statutes,
+    list_statutes,
+    register_statute,
+    repeal_statute,
+)
 from codeislaw.waivers import (
     active_waivers,
     check_task_constitutional_conflict,
@@ -610,20 +617,29 @@ def cmd_prepare_judge(args: argparse.Namespace) -> int:
         )
         diff_text = proc.stdout if proc.returncode == 0 else ""
 
-    history = load_legislative_history(repo_root) if args.tier == "appellate" else ""
     from codeislaw.git_ledger import current_branch, is_git_repo
 
     cur_br = current_branch(repo_root) if is_git_repo(repo_root) else ""
     waivers = active_waivers(repo_root, current_branch=cur_br)
+    statutes = list_statutes(repo_root)
+    touched = find_touched_statutes(statutes, extract_diff_paths(diff_text))
+    effective_tier = (
+        "appellate"
+        if (args.tier == "appellate" or (args.tier == "auto" and any(s.require_appellate_on_edit for s in touched)))
+        else "magistrate"
+    )
+    history = load_legislative_history(repo_root) if effective_tier == "appellate" else ""
     packet = build_prepacked_judge_prompt(
         constitution=constitution,
         precedents=precedents,
         diff_text=diff_text or "(empty diff)",
         task_description=args.task or "Constitutional audit of proposed diff",
-        court_tier=args.tier,
+        court_tier=effective_tier,
         opinion_mode=args.opinion_mode or constitution.opinion_mode,
         legislative_history=history,
         waivers=waivers,
+        statutes=statutes,
+        touched_statutes=touched,
     )
     sys.stdout.write(packet + "\n")
     return 0
@@ -689,6 +705,90 @@ def cmd_rule(args: argparse.Namespace) -> int:
         if tag:
             console.print(f"[bold green]Re-anchored Constitutional Tag:[/bold green] {tag}")
     return 0
+
+
+def cmd_statute(args: argparse.Namespace) -> int:
+    """Manage Tier-1 Functional Statutes (core enacted modules escalating edits to L2 Appellate)."""
+    repo_root = Path(args.repo).resolve()
+    action = args.statute_action
+
+    if action == "list":
+        stats = list_statutes(repo_root, include_repealed=args.all)
+        if not stats:
+            console.print("[dim]No Tier-1 Functional Statutes registered (.codeislaw/statutes/).[/dim]")
+            return 0
+        tbl = Table(title="Tier-1 Functional Statutes (Core Enacted Modules)")
+        tbl.add_column("ID", style="bold cyan")
+        tbl.add_column("Title")
+        tbl.add_column("Module Paths")
+        tbl.add_column("Enacts")
+        tbl.add_column("L2 Gate")
+        tbl.add_column("Status")
+        for s in stats:
+            tbl.add_row(
+                s.id,
+                s.title,
+                ", ".join(s.module_paths),
+                ", ".join(s.enacts_articles) or "-",
+                "MANDATORY" if s.require_appellate_on_edit else "OPTIONAL",
+                s.status,
+            )
+        console.print(tbl)
+        return 0
+
+    if action == "register":
+        st = register_statute(
+            repo_root=repo_root,
+            title=args.title,
+            module_paths=args.path,
+            enacts_articles=args.article,
+            normative_contract=args.contract,
+            verification_tests=args.test,
+            require_appellate_on_edit=not args.no_appellate_gate,
+            sovereign=args.sovereign,
+        )
+        console.print(
+            Panel(
+                f"[bold cyan]ENACTED TIER-1 STATUTE {st.id}[/bold cyan] · {st.title}\n"
+                f"Module Paths: {', '.join(st.module_paths)}\n"
+                f"Enacts Tier-0 Articles: {', '.join(st.enacts_articles) or '-'}\n"
+                f"Mandatory L2 Appellate on Edit: {st.require_appellate_on_edit}\n"
+                f"Normative Contract: {st.normative_contract}\n"
+                "AGENTS.md and Tier-0 SHA-256 seal updated.",
+                title="Kelsen Tier-1 Functional Statute",
+                border_style="cyan",
+            )
+        )
+        if args.anchor:
+            constitution = load_constitution(repo_root)
+            _, tag = anchor_commit_and_tag(
+                repo_root,
+                constitution,
+                sovereign=args.sovereign,
+                sign=args.sign,
+                reason=f"Enacted Tier-1 Statute {st.id} ({st.title})",
+            )
+            if tag:
+                console.print(f"[bold green]Re-anchored Constitutional Tag:[/bold green] {tag}")
+        return 0
+
+    if action == "repeal":
+        st = repeal_statute(repo_root, args.id, sovereign=args.sovereign)
+        console.print(f"[yellow]Repealed Tier-1 Statute {st.id}[/yellow] and re-sealed Tier 0.")
+        if args.anchor:
+            constitution = load_constitution(repo_root)
+            _, tag = anchor_commit_and_tag(
+                repo_root,
+                constitution,
+                sovereign=args.sovereign,
+                sign=args.sign,
+                reason=f"Repealed Tier-1 Statute {st.id}",
+            )
+            if tag:
+                console.print(f"[bold green]Re-anchored Constitutional Tag:[/bold green] {tag}")
+        return 0
+
+    return 2
 
 
 def cmd_waive(args: argparse.Namespace) -> int:
@@ -1158,7 +1258,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_prep.add_argument("--base", default="", help="Git base ref for `git diff <base>...HEAD` (omit for working tree diff)")
     p_prep.add_argument("--diff-file", default="")
     p_prep.add_argument("--task", default="")
-    p_prep.add_argument("--tier", choices=["magistrate", "appellate"], default="magistrate")
+    p_prep.add_argument("--tier", choices=["auto", "magistrate", "appellate"], default="auto")
     p_prep.add_argument("--opinion-mode", choices=["concise", "opinion"], default="")
     p_prep.set_defaults(func=cmd_prepare_judge)
 
@@ -1184,6 +1284,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_rule.add_argument("--anchor", action="store_true", help="Sovereign-commit & re-anchor Git tag")
     p_rule.add_argument("--sign", action="store_true")
     p_rule.set_defaults(func=cmd_rule)
+
+    p_stat = sub.add_parser("statute", help="Manage Tier-1 Functional Statutes (core enacted modules escalating edits to L2 Appellate)")
+    p_stat.add_argument("statute_action", choices=["list", "register", "repeal"])
+    p_stat.add_argument("id", nargs="?", default="")
+    p_stat.add_argument("--repo", default=".")
+    p_stat.add_argument("--title", default="")
+    p_stat.add_argument("--path", action="append", default=[], help="Module path or glob (repeatable)")
+    p_stat.add_argument("--article", action="append", default=[], help="Tier-0 article ID enacted (repeatable)")
+    p_stat.add_argument("--contract", default="", help="Black-letter algorithmic/functional contract")
+    p_stat.add_argument("--test", action="append", default=[], help="Optional equivalence pytest path (repeatable)")
+    p_stat.add_argument("--no-appellate-gate", action="store_true")
+    p_stat.add_argument("--all", action="store_true", help="Include repealed statutes when listing")
+    p_stat.add_argument("--sovereign", default="human_sovereign")
+    p_stat.add_argument("--anchor", action="store_true")
+    p_stat.add_argument("--sign", action="store_true")
+    p_stat.set_defaults(func=cmd_statute)
 
     p_waive = sub.add_parser("waive", help="Manage Scoped Sunset Emergency Waivers (Constitutional Derogations)")
     p_waive.add_argument("waive_action", choices=["list", "grant", "revoke"])

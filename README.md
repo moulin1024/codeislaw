@@ -9,6 +9,7 @@
 | Layer | Role | Implementation |
 | :--- | :--- | :--- |
 | **Tier 0 · Sovereign Constitution** | Immutable human-ratified invariants | `.codeislaw/constitution.yaml` + SHA-256 seal (`.codeislaw/constitution.sha256`) + **immutable Git tag anchor (`codeislaw/const/vX.Y.Z`)** |
+| **Tier 1 · Functional Statutes** | Core enacted algorithm/domain modules | `.codeislaw/statutes/STAT-XXX.yaml` — binds Tier-2 optimizations; any edit touching a Tier-1 module **auto-escalates from L1 Magistrate to L2 Appellate Court** |
 | **Rule of Change · Amendment Gate** | Blocks unauthorized Tier-0 & test tampering | Tool-boundary interceptor (`PreToolUse` in Antigravity, `tool.execute.before` in OpenCode) + **3-stage `.githooks/` (`pre-commit`, `commit-msg`, `pre-push`)** |
 | **Git Constitutional Ledger** | Branch separation & immutable court docket | Isolated `bill/<name>` branches + `.codeislaw-worktrees/`, Constitutional Git Trailers, and **`refs/notes/codeislaw` Judicial Docket** |
 | **4-Tier Judicial Hierarchy** | Real-world speed + rigor triage | **L0 Formal** (0 LLM, ~50 ms) → **L1 Magistrate** (`gemini-decision-1` 0 output tokens / single-turn pre-packed `flash` Judge) → **L2 Appellate** (`pro` / `gemini-4-carbon` only on appeal/penumbra/`opinion`) → **L3 Supreme Court** (Human Sovereign *certiorari* → `PREC-XXX` Case Law pushing future cases down to L1/L0) |
@@ -78,6 +79,14 @@ codeislaw rule --repo /path/to/project \
   --holding ALLOW_WITH_CONDITION \
   --case "Dedner GLM cleaning in 2D Orszag-Tang port" \
   --principle "Permitted when max |div B| dx / |B| < 1e-3."
+
+# Register a core scientific/functional module as a Tier-1 Statute (edits auto-escalate to L2 Appellate)
+codeislaw statute register --repo /path/to/project \
+  --title "HLLD Approximate Riemann Solver" \
+  --path openmhd_jax/core/hlld.py \
+  --article ART-1 --article ART-3 \
+  --contract "Implements 5-wave float64 HLLD flux; shall not substitute Lax-Friedrichs." --anchor
+codeislaw statute list --repo /path/to/project
 
 # Formal Tier-0 amendment workflow
 codeislaw amend list --repo /path/to/project

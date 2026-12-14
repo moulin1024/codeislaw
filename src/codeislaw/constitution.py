@@ -7,7 +7,7 @@ from typing import Iterable
 
 import yaml
 
-from codeislaw.models import Constitution, Precedent
+from codeislaw.models import Constitution, Precedent, Statute
 
 
 CONSTITUTION_REL_PATH = Path(".codeislaw/constitution.yaml")
@@ -75,8 +75,9 @@ def audit_constitution_fuller(constitution: Constitution) -> list[str]:
 def render_constitution_for_prompt(
     constitution: Constitution,
     precedents: Iterable[Precedent] = (),
+    statutes: Iterable[Statute] = (),
 ) -> str:
-    """Render concise constitutional text + active precedents in the repo's `legal_style`."""
+    """Render concise constitutional text, Tier-1 statutes & active precedents."""
     from codeislaw.legal_style import render_constitution_markdown
 
-    return render_constitution_markdown(constitution, precedents)
+    return render_constitution_markdown(constitution, precedents, statutes)

@@ -71,6 +71,7 @@ class JudicialDocketEntry(BaseModel):
     judge_model: str = "deterministic-formal-court"
     cited_articles: list[str] = Field(default_factory=list)
     precedents_applied: list[str] = Field(default_factory=list)
+    statutes_touched: list[str] = Field(default_factory=list)
     evasion_detected: bool = False
     summary: str = ""
     timestamp: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
@@ -621,6 +622,17 @@ def ratify_bill(
                 "Use `codeislaw amend` instead."
             )
 
+    # Tier-1 Functional Statute Guard: touching any `require_appellate_on_edit` statute forbids L1 fast-path merge!
+    from codeislaw.statutes import find_touched_statutes, list_statutes
+
+    touched_statutes = find_touched_statutes(list_statutes(eval_root), diff_files)
+    touched_statute_ids = [s.id for s in touched_statutes]
+    if any(s.require_appellate_on_edit for s in touched_statutes) and court_tier == "l1_magistrate":
+        raise RuntimeError(
+            f"Cannot ratify bill '{branch}' via L1 Magistrate: diff touches Tier-1 Statute(s) "
+            f"{touched_statute_ids}. Complete L2 Appellate review and pass `--court-tier l2_appellate`."
+        )
+
     # Constitutional Derogation Guard: block merge into `main` if bill relies on a non-mergeable emergency waiver!
     bill_waivers = active_waivers(eval_root, current_branch=branch)
     applied_waiver_ids: list[str] = []
@@ -661,6 +673,8 @@ def ratify_bill(
     ]
     if precs:
         merge_msg_lines.append(f"Precedents-Applied: {', '.join(precs)}")
+    if touched_statute_ids:
+        merge_msg_lines.append(f"Statutes-Touched: {', '.join(touched_statute_ids)}")
     if applied_waiver_ids:
         merge_msg_lines.append(f"Sovereign-Waivers: {', '.join(applied_waiver_ids)}")
 
@@ -693,6 +707,7 @@ def ratify_bill(
         judge_model=judge_model,
         cited_articles=arts,
         precedents_applied=precs,
+        statutes_touched=touched_statute_ids,
         evasion_detected=False,
         summary=summary or f"Bill '{branch}' ratified and merged into '{main_branch}'.",
     )

@@ -351,7 +351,13 @@ class FormalCourt:
         contract_ok, contract_out = (True, "")
         func_ok, func_out = (True, "")
         if run_tests:
-            contract_paths = self.constitution.secondary_rules.contract_test_paths
+            from codeislaw.statutes import list_statutes
+
+            contract_paths = list(self.constitution.secondary_rules.contract_test_paths)
+            for st in list_statutes(self.repo_root):
+                for vt in st.verification_tests:
+                    if vt not in contract_paths:
+                        contract_paths.append(vt)
             contract_ok, contract_out = _run_pytest_paths(self.repo_root, contract_paths)
             func_ok, func_out = _run_pytest_paths(self.repo_root, ["tests"])
 

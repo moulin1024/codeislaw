@@ -178,6 +178,42 @@ class Constitution(BaseModel):
         return aliases[key]
 
 
+class Statute(BaseModel):
+    """Tier-1 Functional Statute: a core algorithm/domain module enacting Tier-0 law.
+
+    Following Kelsen's Stufenbau, a registered functional module (e.g. an HLLD Riemann
+    solver or symplectic integrator) is constrained from above by Tier-0 articles and
+    binds Tier-2 optimizations/glue from below. Agents may edit its implementation on
+    a `bill/*` branch, but any diff touching `module_paths` automatically bypasses L1
+    Magistrate fast-path and escalates to L2 Appellate review.
+    """
+
+    id: str = Field(description="Stable statute ID, e.g. STAT-001")
+    title: str
+    module_paths: list[str] = Field(
+        description="Normalized relative file paths or globs belonging to this Tier-1 Statute"
+    )
+    enacts_articles: list[str] = Field(
+        default_factory=list,
+        description="Tier-0 Constitutional Article IDs operationalized by this module",
+    )
+    normative_contract: str = Field(
+        description="Concise black-letter specification of the module's algorithmic/functional identity"
+    )
+    verification_tests: list[str] = Field(
+        default_factory=list,
+        description="Optional pytest paths verifying statutory equivalence",
+    )
+    require_appellate_on_edit: bool = True
+    enacted_by: str = "human_sovereign"
+    enacted_at: str = Field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat()
+    )
+    status: Literal["ACTIVE", "REPEALED"] = "ACTIVE"
+    repealed_by: str | None = None
+    repealed_at: str | None = None
+
+
 class Precedent(BaseModel):
     """A compiled judicial ruling resolving an open-textured constitutional edge case."""
 
@@ -396,6 +432,7 @@ class JudicialReviewResult(BaseModel):
     judge_invoked: bool = False
     court_tier: CourtTier = CourtTier.L1_MAGISTRATE
     appealed_to_appellate: bool = False
+    touched_statutes: list[str] = Field(default_factory=list)
     duration_ms: float = 0.0
     output_tokens_screener: int = 0  # Always 0 for gemini-decision-1
 

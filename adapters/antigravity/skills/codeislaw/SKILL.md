@@ -48,8 +48,9 @@ Never let the same context author subordinate code/prose and judge its own const
 3. **L1 Magistrate Court (Default Fast Path, ~5–15 s)**:
    - Run `codeislaw prepare-judge --repo <worktree> --base main --tier magistrate --task "<task>"` to assemble a self-contained single-turn packet (Tier-0 articles + precedents + raw `git diff`, zero author reasoning).
    - Invoke the strictly read-only **`codeislaw-judge`** subagent in a fresh conversation with **`Model: "flash"`** using that pre-packed prompt (finishes in 1 turn with zero `read_file` ping-pong!).
-4. **L2 Appellate Court (On Appeal / Escalation / Landmark Only)**:
-   - Escalate to `codeislaw-judge` with **`Model: "pro"`** (or `inherit`) and `codeislaw prepare-judge --tier appellate` ONLY when L1 flags `ESCALATE_OPEN_TEXTURE`, high-risk/multi-module diffs, contested rejections, or when `--opinion-mode opinion` is requested.
+4. **L2 Appellate Court (On Tier-1 Statute Edit / Appeal / Escalation / Landmark)**:
+   - Escalate to `codeislaw-judge` with **`Model: "pro"`** (or `inherit`) and `codeislaw prepare-judge --tier auto` (auto-upgrades to `appellate` whenever a diff touches a registered **Tier-1 Functional Statute** under `.codeislaw/statutes/`), OR when L1 flags `ESCALATE_OPEN_TEXTURE`, high-risk diffs, contested rejections, or `--opinion-mode opinion`.
+   - Enacting bills touching Tier-1 Statutes requires `--court-tier l2_appellate` on `codeislaw bill ratify`.
 5. **L3 Supreme Court & Enactment**:
    - `RATIFY`: enact into `main` via `codeislaw bill ratify <name> --repo <repo> --court-tier <l1_magistrate|l2_appellate> --judge-model <model>` (merges `--no-ff` with Constitutional Trailers and `refs/notes/codeislaw` note).
    - `REJECT_SUBSTANTIVE`: fix inline in the worktree and re-verify via L1 Magistrate.

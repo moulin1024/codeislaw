@@ -27,6 +27,7 @@ from codeislaw.models import (
     FormalReviewResult,
     JudicialOpinion,
     Precedent,
+    Statute,
 )
 
 
@@ -274,10 +275,12 @@ def format_style_badge(language: str | None = None, opinion_mode: str | None = N
 def render_constitution_markdown(
     constitution: Constitution,
     precedents: Iterable[Precedent] = (),
+    statutes: Iterable[Statute] = (),
 ) -> str:
-    """Render Tier-0 Constitution & Case Law using unified US sectioning localized to `language`."""
+    """Render Tier-0 Constitution, Tier-1 Statutes & Case Law using unified US sectioning."""
     lang = normalize_language(constitution.language)
     prec_list = list(precedents)
+    stat_list = [s for s in statutes if s.status == "ACTIVE"]
 
     if lang.startswith("zh"):
         lines = [
@@ -292,6 +295,15 @@ def render_constitution_markdown(
             lines.append(f"- **§ {idx}.1 {art.id} · {art.title}**：{art.statement}")
             if art.rationale:
                 lines.append(f"  - *立法原意（Intent）*：{art.rationale}")
+
+        if stat_list:
+            lines.extend(["", "## Tier-1 制定法（核心功能模块 · 触碰强制升级 L2 上诉庭）"])
+            for st in stat_list:
+                arts = "、".join(st.enacts_articles) or "-"
+                paths = "、".join(f"`{p}`" for p in st.module_paths)
+                lines.append(
+                    f"- **{st.id} · {st.title}**（实施 {arts} · 路径：{paths}）：{st.normative_contract}"
+                )
 
         if prec_list:
             lines.extend(["", "## 有效判例（Case Law · Restatement）"])
@@ -332,6 +344,15 @@ def render_constitution_markdown(
         lines.append(f"- **§ {idx}.1 {art.id} — {art.title}**: {art.statement}")
         if art.rationale:
             lines.append(f"  - *Intent*: {art.rationale}")
+
+    if stat_list:
+        lines.extend(["", "## Tier-1 Functional Statutes (Core Enacted Modules — Mandatory L2 Appellate Review on Edit)"])
+        for st in stat_list:
+            arts = ", ".join(st.enacts_articles) or "-"
+            paths = ", ".join(f"`{p}`" for p in st.module_paths)
+            lines.append(
+                f"- **{st.id} ({st.title})** [enacts {arts} | paths: {paths}]: {st.normative_contract}"
+            )
 
     if prec_list:
         lines.extend(["", "## Binding Case Law (Restatement / Syllabus)"])

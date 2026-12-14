@@ -55,9 +55,22 @@ interface FindingData {
   message: string;
 }
 
+interface StatuteData {
+  id: string;
+  title: string;
+  module_paths: string[];
+  enacts_articles: string[];
+  normative_contract: string;
+  verification_tests: string[];
+  require_appellate_on_edit: boolean;
+  enacted_by: string;
+  status: string;
+}
+
 interface ModuleNode {
   path: string;
-  tier: "tier_1_contract" | "tier_2_regulation";
+  tier: "tier_1_contract" | "tier_1_statute" | "tier_2_regulation";
+  statute_id?: string | null;
   status: "ok" | "violation" | "modified";
   violated_articles: string[];
   sealed?: boolean;
@@ -142,6 +155,7 @@ interface LandscapePayload {
   };
   articles: ArticleData[];
   precedents: PrecedentData[];
+  statutes?: StatuteData[];
   amendments: AmendmentData[];
   formal: {
     passed: boolean;
@@ -161,6 +175,7 @@ interface LandscapePayload {
 type Selection =
   | { kind: "article"; id: string }
   | { kind: "precedent"; id: string }
+  | { kind: "statute"; id: string }
   | { kind: "module"; path: string };
 
 const isStandaloneWeb = (() => {
@@ -367,6 +382,7 @@ function renderTopbar(data: LandscapePayload): void {
 
 function renderKpis(data: LandscapePayload): void {
   const formalRules = data.articles.reduce((acc, a) => acc + a.formal_rules.length, 0);
+  const statutesCount = (data.statutes || []).length;
   const penumbras = data.articles.filter((a) => a.zone === "PENUMBRA_UNCERTAIN").length;
   const violations =
     data.formal.findings.length +
@@ -380,6 +396,11 @@ function renderKpis(data: LandscapePayload): void {
       <div class="kpi-label">Tier-0 Articles</div>
       <div class="kpi-val">${data.articles.length}</div>
       <div class="kpi-sub">${formalRules} compiled AST/regex rules</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Tier-1 Statutes</div>
+      <div class="kpi-val" style="color:#22d3ee">${statutesCount}</div>
+      <div class="kpi-sub">Core modules · auto L2 gate</div>
     </div>
     <div class="kpi">
       <div class="kpi-label">Case Law Precedents</div>
@@ -404,6 +425,7 @@ function renderTopographySvg(data: LandscapePayload): void {
   const H = 520;
   const articles = data.articles;
   const precedents = data.precedents;
+  const statutes = data.statutes || [];
   const contracts = data.modules.filter((m) => m.tier === "tier_1_contract");
   const subMods = data.modules.filter((m) => m.tier === "tier_2_regulation");
 
@@ -416,17 +438,27 @@ function renderTopographySvg(data: LandscapePayload): void {
     artPos.set(a.id, { x, y: 118 - arcLift });
   });
 
-  // Compute Tier-1 positions (y = 278): precedents on left-center, locked contracts on right
+  // Compute Tier-1 Terrace positions (y = 276): Precedents (left), Functional Statutes (center), Locked Contracts (right)
   const precPos = new Map<string, { x: number; y: number }>();
-  const leftSpan = Math.max(360, W * 0.56);
+  const statPos = new Map<string, { x: number; y: number }>();
+  const contractPos = new Map<string, { x: number; y: number }>();
+
+  const hasStats = statutes.length > 0;
+  const precSpan = hasStats ? 235 : Math.max(360, W * 0.54);
   precedents.forEach((p, idx) => {
-    const x = (leftSpan / (precedents.length + 1)) * (idx + 1) + 24;
+    const x = (precSpan / (precedents.length + 1)) * (idx + 1) + 18;
     precPos.set(p.id, { x, y: 274 + (idx % 2 === 0 ? -10 : 12) });
   });
 
-  const contractPos = new Map<string, { x: number; y: number }>();
-  const rightStart = leftSpan + 36;
-  const rightSpan = W - rightStart - 24;
+  const statStart = hasStats ? (precedents.length > 0 ? 260 : 40) : 0;
+  const statSpan = hasStats ? (precedents.length > 0 ? 315 : 535) : 0;
+  statutes.forEach((s, idx) => {
+    const x = statStart + (statSpan / (statutes.length + 1)) * (idx + 1);
+    statPos.set(s.id, { x, y: 276 + (idx % 2 === 0 ? -8 : 10) });
+  });
+
+  const rightStart = hasStats ? 590 : precSpan + 36;
+  const rightSpan = W - rightStart - 20;
   contracts.forEach((c, idx) => {
     const x = rightStart + (rightSpan / (contracts.length + 1)) * (idx + 1);
     contractPos.set(c.path, { x, y: 276 });
@@ -461,6 +493,22 @@ function renderTopographySvg(data: LandscapePayload): void {
         `<path d="M${pXY.x},${pXY.y - 16} C${pXY.x},${midY} ${aXY.x},${midY} ${aXY.x},${aXY.y + 34}" ` +
           `fill="none" stroke="var(--prec)" stroke-width="1.8" stroke-opacity="0.7" />`,
       );
+    }
+  }
+
+  // Edges: Tier-1 Functional Statute -> Enacted Tier-0 Articles (cyan normative arcs!)
+  for (const s of statutes) {
+    const sXY = statPos.get(s.id);
+    if (!sXY) continue;
+    for (const artId of s.enacts_articles) {
+      const aXY = artPos.get(artId);
+      if (aXY) {
+        const midY = (aXY.y + sXY.y) / 2;
+        edges.push(
+          `<path d="M${sXY.x},${sXY.y - 18} C${sXY.x},${midY} ${aXY.x},${midY} ${aXY.x},${aXY.y + 34}" ` +
+            `fill="none" stroke="#22d3ee" stroke-width="1.6" stroke-opacity="0.65" stroke-dasharray="4 3" />`,
+        );
+      }
     }
   }
 
@@ -520,6 +568,21 @@ function renderTopographySvg(data: LandscapePayload): void {
     })
     .join("");
 
+  // Nodes: Tier 1 Functional Statutes
+  const statNodes = statutes
+    .map((s) => {
+      const pt = statPos.get(s.id)!;
+      const isSelected = selection?.kind === "statute" && selection.id === s.id;
+      const shortName = s.title.length > 20 ? s.title.slice(0, 19) + "…" : s.title;
+      return `
+        <g class="topo-node" data-kind="statute" data-id="${esc(s.id)}" transform="translate(${pt.x},${pt.y})">
+          <rect x="-74" y="-19" width="148" height="38" rx="8" fill="var(--bg-2)" stroke="#22d3ee" stroke-width="${isSelected ? "2.8" : "1.8"}" />
+          <text y="-3" text-anchor="middle" fill="#22d3ee" font-family="var(--mono)" font-size="10" font-weight="700">⚖ ${esc(s.id)} · L2</text>
+          <text y="11" text-anchor="middle" fill="var(--tx-1)" font-size="9.3" font-weight="600">${esc(shortName)}</text>
+        </g>`;
+    })
+    .join("");
+
   // Nodes: Tier 1 Locked Contracts
   const contractNodes = contracts
     .map((c) => {
@@ -560,9 +623,9 @@ function renderTopographySvg(data: LandscapePayload): void {
 
   const emptyPrecNotice =
     !data.has_constitution
-      ? `<text x="430" y="278" text-anchor="middle" fill="var(--tx-3)" font-size="11.5" font-style="italic">空 · No Tier-1 Precedents or Locked Contracts — establish Tier-0 Constitution first</text>`
-      : precedents.length === 0
-        ? `<text x="190" y="278" text-anchor="middle" fill="var(--tx-3)" font-size="11" font-style="italic">No Case Law precedents minted yet — adjudicate Penumbra cases in Supreme Court tab</text>`
+      ? `<text x="430" y="278" text-anchor="middle" fill="var(--tx-3)" font-size="11.5" font-style="italic">空 · No Tier-1 Statutes, Precedents, or Contracts — establish Tier-0 Constitution first</text>`
+      : precedents.length === 0 && statutes.length === 0
+        ? `<text x="190" y="278" text-anchor="middle" fill="var(--tx-3)" font-size="11" font-style="italic">No Precedents or Tier-1 Statutes yet — register core modules or rule on Penumbra cases</text>`
         : "";
 
   const shortConstPath =
@@ -588,12 +651,13 @@ function renderTopographySvg(data: LandscapePayload): void {
       <!-- Stratum Elevation Labels -->
       <text x="14" y="22" fill="var(--accent)" font-family="var(--mono)" font-size="10.5" font-weight="700">TIER 0 · SOVEREIGN CONSTITUTION (IMMUTABLE SUMMIT)</text>
       ${summitFileBadge}
-      <text x="14" y="204" fill="var(--prec)" font-family="var(--mono)" font-size="10.5" font-weight="700">TIER 1 · CASE LAW PRECEDENTS &amp; LOCKED CONTRACTS (TERRACE)</text>
+      <text x="14" y="204" fill="var(--prec)" font-family="var(--mono)" font-size="10.5" font-weight="700">TIER 1 · FUNCTIONAL STATUTES, CASE LAW &amp; LOCKED CONTRACTS (TERRACE)</text>
       <text x="14" y="368" fill="var(--tx-2)" font-family="var(--mono)" font-size="10.5" font-weight="700">TIER 2 · SUBORDINATE CODEBASE &amp; LIVE DIFF (VALLEY FLOOR)</text>
       ${edges.join("")}
       ${artNodes}
       ${emptyPrecNotice}
       ${precNodes}
+      ${statNodes}
       ${contractNodes}
       ${modNodes}
     </svg>
@@ -611,6 +675,7 @@ function renderTopographySvg(data: LandscapePayload): void {
       }
       if (kind === "article") selection = { kind: "article", id };
       else if (kind === "precedent") selection = { kind: "precedent", id };
+      else if (kind === "statute") selection = { kind: "statute", id };
       else if (kind === "module") selection = { kind: "module", path: id };
       renderTopographySvg(data);
       renderInspector(data);
@@ -745,6 +810,52 @@ function renderInspector(data: LandscapePayload): void {
     `;
     $("btn-open-prec")?.addEventListener("click", () =>
       openFileInHost(`.codeislaw/precedents/${prec.id}.yaml`),
+    );
+    return;
+  }
+
+  if (selection?.kind === "statute") {
+    const st = (data.statutes || []).find((s) => s.id === selection!.id);
+    if (!st) return;
+    titleEl.textContent = `${st.id} · ${st.title}`;
+    tierEl.textContent = "TIER 1 · FUNCTIONAL STATUTE";
+    bodyEl.innerHTML = `
+      <div class="insp-section">
+        <div class="item-head">
+          <span class="insp-label">Judicial Escalation Policy</span>
+          <span class="chip ${st.require_appellate_on_edit ? "chip-warn" : "chip-ok"}">${st.require_appellate_on_edit ? "MANDATORY L2 APPELLATE" : "L1 MAGISTRATE"}</span>
+        </div>
+        <div class="insp-text">Enacts Tier-0: <strong>${esc(st.enacts_articles.join(", ") || "—")}</strong></div>
+      </div>
+      <div class="insp-section">
+        <div class="insp-label">Normative Algorithmic Contract</div>
+        <div class="insp-text">${esc(st.normative_contract)}</div>
+      </div>
+      <div class="insp-section">
+        <div class="insp-label">Enacted Module Paths</div>
+        ${st.module_paths.map((p) => `<div class="insp-text"><span class="code-inline">${esc(p)}</span></div>`).join("")}
+      </div>
+      ${
+        st.verification_tests.length > 0
+          ? `<div class="insp-section"><div class="insp-label">Equivalence Verification Tests</div>${st.verification_tests
+              .map((t) => `<div class="insp-text"><span class="code-inline">${esc(t)}</span></div>`)
+              .join("")}</div>`
+          : ""
+      }
+      <div class="row-actions">
+        <button id="btn-open-stat-mod" class="btn btn-secondary">Open Module File</button>
+        <button id="btn-open-stat-yaml" class="btn btn-secondary">Open ${esc(st.id)}.yaml</button>
+      </div>
+    `;
+    $("btn-open-stat-mod")?.addEventListener("click", () => {
+      if (st.module_paths[0] && !st.module_paths[0].includes("*")) {
+        openFileInHost(st.module_paths[0]);
+      } else {
+        showToast(`Glob scope: ${st.module_paths.join(", ")}`, "info");
+      }
+    });
+    $("btn-open-stat-yaml")?.addEventListener("click", () =>
+      openFileInHost(`.codeislaw/statutes/${st.id}.yaml`),
     );
     return;
   }
