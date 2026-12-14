@@ -106,6 +106,22 @@ codeislaw export-opencode \
 
 Pre-exported portable OpenCode adapter files live in [`adapters/opencode/`](adapters/opencode/).
 
+### 6. Built-in Replayable Constitutional Example (Strunk 1918 *The Elements of Style*, Public Domain)
+
+`codeislaw` bundles William Strunk Jr.'s complete 1918/1920 public-domain primary text (`strunk_1918_elements_of_style.txt`) and replays all 6 constitutional acts genuinely on a fresh local Git repository (no API key required):
+
+```bash
+# List scenarios or inspect verbatim 1918 primary source rules
+codeislaw replay list
+codeislaw replay source --search "=Possess.="
+
+# Run the full 6-act replay into a real local Git repo (Tag Anchor -> Forged Seal -> L0 -> L2 -> L3 PREC-001 -> L1 Ratify)
+codeislaw replay elements-of-style --out ./eos-replay
+
+# Interactive step-by-step courtroom demo (you rule on Act V!) + full SCOTUS opinions + Browser Courtroom
+codeislaw replay elements-of-style --step --opinion-mode opinion --open-courtroom
+```
+
 ## Development & Tests
 
 ```bash

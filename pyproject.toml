@@ -26,7 +26,7 @@ codeislaw = "codeislaw.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-codeislaw = ["assets/*.html"]
+codeislaw = ["assets/*.html", "assets/public_domain/*.txt"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

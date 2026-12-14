@@ -72,6 +72,12 @@ from codeislaw.legislator import DEFAULT_LEGISLATOR_MODEL, GeminiLegislatorAgent
 from codeislaw.models import Constitution, ConventionTurnRecord, GovernanceMode
 from codeislaw.opencode_export import export_opencode_bundle
 from codeislaw.precedent_compiler import PrecedentCompiler
+from codeislaw.replays import (
+    extract_strunk_1918_excerpt,
+    get_replay_scenario,
+    list_replay_scenarios,
+    load_strunk_1918_text,
+)
 from codeislaw.seal import create_seal, verify_seal
 from codeislaw.web_courtroom import serve_courtroom
 
@@ -797,6 +803,113 @@ def cmd_style(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_replay(args: argparse.Namespace) -> int:
+    """List, inspect primary sources, or execute built-in replayable constitutional scenarios."""
+    target = args.scenario.strip().lower()
+    if target == "list":
+        tbl = Table(title="Built-in Replayable Constitutional Scenarios")
+        tbl.add_column("Scenario", style="bold cyan")
+        tbl.add_column("Primary Source")
+        tbl.add_column("Description")
+        for sc in list_replay_scenarios():
+            tbl.add_row(sc.name, sc.primary_source_label, sc.description)
+        console.print(tbl)
+        return 0
+
+    if target == "source":
+        if args.search:
+            excerpt = extract_strunk_1918_excerpt(args.search, max_chars=900)
+            if not excerpt:
+                console.print(f"[yellow]No match for '{args.search}' in Strunk 1918 text.[/yellow]")
+                return 1
+            console.print(Panel(excerpt, title=f"Strunk 1918 Primary Source · '{args.search}'", border_style="cyan"))
+        else:
+            full = load_strunk_1918_text()
+            preview = "\n".join(full.splitlines()[:85])
+            console.print(
+                Panel(
+                    preview + f"\n\n[dim]... ({len(full.splitlines())} total lines, {len(full.encode('utf-8'))} bytes; use --search \"=Possess.=\" to look up any rule)[/dim]",
+                    title="William Strunk, Jr. — The Elements of Style (1918, Public Domain)",
+                    border_style="cyan",
+                )
+            )
+        return 0
+
+    scenario = get_replay_scenario(target)
+    out_dir = Path(args.out).expanduser().resolve() if args.out else Path.cwd() / f"codeislaw-replay-{scenario.name}"
+
+    console.print(
+        Panel(
+            f"[bold]{scenario.title}[/bold]\n"
+            f"Primary Source: [cyan]{scenario.primary_source_label}[/cyan]\n"
+            f"Output Git Repo: {out_dir}\n"
+            f"Style: US · {normalize_language(args.lang)} · {normalize_opinion_mode(args.opinion_mode)}  |  Backend: {args.backend}",
+            title="Code is Law — Live Constitutional Replay",
+            border_style="blue",
+        )
+    )
+
+    def _on_act(act) -> None:
+        color = (
+            "green"
+            if act.verdict in ("ANCHORED", "RATIFIED")
+            else ("yellow" if "ESCALATE" in act.verdict else "red")
+        )
+        body = f"[bold]Tier:[/bold] {act.court_tier}  |  [bold]Verdict:[/bold] [{color}]{act.verdict}[/{color}]\n\n{act.summary}"
+        if act.primary_source_excerpt:
+            body += f"\n\n[dim]Primary Source (Strunk 1918):[/dim]\n[italic]{act.primary_source_excerpt}[/italic]"
+        if act.details:
+            body += f"\n\n{act.details}"
+        console.print(Panel(body, title=act.title, border_style=color))
+        if args.step:
+            Prompt.ask("[dim]Press Enter for next act[/dim]", default="")
+
+    def _on_supreme_ruling(article_id: str, question: str, default_principle: str):
+        console.print(
+            Panel(
+                f"[bold yellow]L3 HUMAN SUPREME COURT CERTIORARI ({article_id})[/bold yellow]\n\n"
+                f"{question}\n\n"
+                f"[dim]Suggested default rule: {default_principle}[/dim]",
+                border_style="yellow",
+            )
+        )
+        holding = Prompt.ask(
+            "Your Holding",
+            choices=["ALLOW", "ALLOW_WITH_CONDITION", "DENY"],
+            default="ALLOW_WITH_CONDITION",
+        )
+        principle = Prompt.ask("Binding Rule (Enter for suggested)", default=default_principle)
+        return holding, principle  # type: ignore[return-value]
+
+    res = scenario.run(
+        output_dir=out_dir,
+        opinion_mode=args.opinion_mode,
+        language=args.lang,
+        backend=args.backend,
+        step_cb=_on_act,
+        supreme_ruling_cb=_on_supreme_ruling if args.step else None,
+    )
+
+    console.print(
+        Panel(
+            f"[bold green]REPLAY COMPLETE ({res.duration_ms:.0f} ms)[/bold green]\n"
+            f"Git Repo: {res.repo_root}\n"
+            f"Final Immutable Tag: [cyan]{res.final_const_tag}[/cyan]\n"
+            f"Precedents Compiled: {', '.join(res.precedents_compiled) or 'none'}\n"
+            f"Enacted Merge Commit: [cyan]{res.enacted_commit_sha[:10]}[/cyan] (with `refs/notes/codeislaw`)\n\n"
+            f"Inspect anytime:\n"
+            f"  codeislaw docket --repo {res.repo_root}\n"
+            f"  codeislaw courtroom --repo {res.repo_root} --port {args.port}",
+            title="Code is Law — Replay Summary",
+            border_style="green",
+        )
+    )
+
+    if args.open_courtroom:
+        serve_courtroom(repo=str(res.repo_root), host="127.0.0.1", port=args.port)
+    return 0 if all(a.passed_expectation for a in res.acts) else 1
+
+
 def cmd_courtroom(args: argparse.Namespace) -> int:
     """Launch standalone browser Courtroom Dashboard (`http://127.0.0.1:<port>`)."""
     console.print(
@@ -976,6 +1089,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_oc.add_argument("--judge-model", default="google/gemini-4-carbon", help="Model ID for isolated read-only Judge")
     p_oc.add_argument("--legislator-model", default="", help="Optional model ID for Legislator subagent")
     p_oc.set_defaults(func=cmd_export_opencode)
+
+    p_rep = sub.add_parser(
+        "replay",
+        help="Run built-in replayable constitutional scenarios (e.g. `elements-of-style` with 1918 PD text)",
+    )
+    p_rep.add_argument("scenario", nargs="?", default="list", help="Scenario name (`elements-of-style`), `list`, or `source`")
+    p_rep.add_argument("--out", default="", help="Output directory for the replayed real Git repository")
+    p_rep.add_argument("--step", action="store_true", help="Interactive act-by-act replay with live Supreme Court ruling")
+    p_rep.add_argument("--lang", default=DEFAULT_LANGUAGE, help="Output language (`en`, `zh`, ...)")
+    p_rep.add_argument("--opinion-mode", choices=["concise", "opinion"], default=DEFAULT_OPINION_MODE)
+    p_rep.add_argument("--backend", choices=["replay", "gemini"], default="replay")
+    p_rep.add_argument("--search", default="", help="When scenario='source', search verbatim text in Strunk 1918")
+    p_rep.add_argument("--open-courtroom", action="store_true", help="Launch browser Courtroom Dashboard on the replayed repo")
+    p_rep.add_argument("--port", type=int, default=8765)
+    p_rep.set_defaults(func=cmd_replay)
 
     p_web = sub.add_parser("courtroom", help="Launch standalone browser Courtroom Dashboard")
     p_web.add_argument("--repo", default="", help="Target repository path (or __preview__ for Showcase)")
